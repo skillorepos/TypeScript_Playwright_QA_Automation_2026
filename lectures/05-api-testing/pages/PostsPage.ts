@@ -33,6 +33,15 @@ export class PostsPage {
 		return this.list.getByRole('listitem').filter({ has: this.page.getByText(title, { exact: true }) });
 	}
 
+	// The Delete button INSIDE one post. Only the author's (or an admin's) posts have it.
+	deleteButton(title: string): Locator {
+		return this.post(title).getByRole('button', { name: 'Delete' });
+	}
+
+	async deletePost(title: string): Promise<void> {
+		await this.deleteButton(title).click();
+	}
+
 	async createPost(input: { title: string; body?: string; published?: boolean }): Promise<void> {
 		await this.titleInput.fill(input.title);
 		await this.bodyInput.fill(input.body ?? '');

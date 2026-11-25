@@ -39,7 +39,7 @@ const PUBLIC_DIR = join(import.meta.dirname, 'public');
 // ---------------------------------------------------------------------------------------
 const users = [
 	{ id: 1, name: 'Ada Admin', email: 'admin@example.com', password: 'admin123', role: 'admin' },
-	{ id: 2, name: 'Dev QA', email: 'dev@example.com', password: 'secret123', role: 'qa' },
+	{ id: 2, name: 'QA', email: 'dev@example.com', password: 'secret123', role: 'qa' },
 ];
 
 const posts = [

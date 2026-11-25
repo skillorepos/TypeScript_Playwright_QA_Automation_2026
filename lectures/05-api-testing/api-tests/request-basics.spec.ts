@@ -8,7 +8,7 @@
 import { test, expect } from '@playwright/test';
 import type { Post, User } from '../api/types';
 
-test('GET a collection, then a missing item returns 404', async ({ request }) => {
+test('GET a collection', async ({ request }) => {
 	const response = await request.get('/api/posts');
 	expect(response.status()).toBe(200);
 	expect(response.headers()['content-type']).toContain('application/json');
@@ -17,9 +17,6 @@ test('GET a collection, then a missing item returns 404', async ({ request }) =>
 	expect(posts.length).toBeGreaterThan(0);
 	const published = posts.filter((post) => post.published);
 	expect(published.every((post) => typeof post.title === 'string')).toBe(true);
-
-	const missing = await request.get('/api/posts/non-existent-id');
-	expect(missing.status()).toBe(404);
 });
 
 test('GET a single user and check its typed fields', async ({ request }) => {

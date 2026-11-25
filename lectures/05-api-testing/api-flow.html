@@ -424,7 +424,7 @@ expect(response.ok()).toBeTruthy();</pre></div></div></details>
   &quot;token&quot;: &quot;3f2c9a1e-…&quot;,
   &quot;user&quot;: {
     &quot;id&quot;: 2,
-    &quot;name&quot;: &quot;Dev QA&quot;,
+    &quot;name&quot;: &quot;QA&quot;,
     &quot;email&quot;: &quot;dev@example.com&quot;,
     &quot;role&quot;: &quot;qa&quot;
   }
@@ -440,7 +440,7 @@ const { token } = await response.json();</pre></div></div></details>
 expect(response.status()).toBe(204);</pre></div></div></details>
 		<details class="ep m-GET"><summary><span class="method">GET</span><span class="ep-path">/api/me</span><span class="ep-sum">Who am I?</span><span class="access auth" title="any signed-in user">🔒 auth</span></summary><div class="ep-body"><div><p>Returns the user behind the token or cookie. A quick way to check that auth works.</p><h4>Responses</h4><div class="resp ok"><span class="code">200</span><span class="rd"><b>OK</b>: the signed-in user (never the password)</span><pre>{
   &quot;id&quot;: 2,
-  &quot;name&quot;: &quot;Dev QA&quot;,
+  &quot;name&quot;: &quot;QA&quot;,
   &quot;email&quot;: &quot;dev@example.com&quot;,
   &quot;role&quot;: &quot;qa&quot;
 }</pre></div><div class="resp bad"><span class="code">401</span><span class="rd"><b>Unauthorized</b>: no token, or an unknown token</span><pre>{
@@ -457,7 +457,7 @@ expect(await response.json()).toMatchObject({ role: &#x27;qa&#x27; });</pre></di
   },
   {
     &quot;id&quot;: 2,
-    &quot;name&quot;: &quot;Dev QA&quot;,
+    &quot;name&quot;: &quot;QA&quot;,
     &quot;email&quot;: &quot;dev@example.com&quot;,
     &quot;role&quot;: &quot;qa&quot;
   }
@@ -1065,8 +1065,8 @@ const CODE = {
 			"",
 			"  // Act + Assert: the UI is what we really test here.",
 			"  await postsPage.goto();",
-			"  await expect(postsPage.signedInAs).toHaveText('Signed in as Dev QA');",
-			"  await expect(postsPage.post(post.title)).toContainText('by Dev QA');",
+			"  await expect(postsPage.signedInAs).toHaveText('Signed in as QA');",
+			"  await expect(postsPage.post(post.title)).toContainText('by QA');",
 			"  await expect(postsPage.post(post.title)).toContainText('Published');",
 			"  // No cleanup code: the `posts` fixture deletes the post after the test.",
 			"});"
@@ -1099,7 +1099,7 @@ const SCOPES = {
 
 	login: { kind: 'ok', title: 'POST /api/login', note: 'response', label: 'request → response',
 		vars: [['data', "{ email: 'dev@example.com', password: '…' }"], ['status()', '200'],
-			['json().token', "'3f2c…' (random UUID)"], ['json().user', "{ id: 2, name: 'Dev QA', role: 'qa' }"]] },
+			['json().token', "'3f2c…' (random UUID)"], ['json().user', "{ id: 2, name: 'QA', role: 'qa' }"]] },
 	fxToken: { kind: 'fixture', title: 'fixtures for this test', note: 'test-scoped', label: 'values',
 		vars: [['user', "'qa' (option, the default)"], ['apiToken', "'3f2c…'"], ['authedRequest', 'not built yet'],
 			['postsApi', 'not built yet'], ['createdIds', 'not built yet']] },
@@ -1307,7 +1307,7 @@ const FLOWS = [
 				edges: [['spec>postsPage', 'call'], ['postsPage>browser', 'browser'], ['browser>server', 'request'], ['browser>server', 'returns', true]],
 				code: ['uiSpec', [14, 15]], mem: ['browserCtx', 'uiFx'], hl: ['browserCtx.cookies'] },
 			{ phase: 'assert', title: 'Assert what the user sees',
-				text: `The UI is what this test really checks: the "Signed in as Dev QA" label, and the seeded post with its author and status. The <b>data</b> came from the API; the <b>check</b> happens in the browser.`,
+				text: `The UI is what this test really checks: the "Signed in as QA" label, and the seeded post with its author and status. The <b>data</b> came from the API; the <b>check</b> happens in the browser.`,
 				set: { postsPage: 'used', browser: 'busy', server: 'alive' }, status: { browser: 'expect' },
 				edges: [['spec>postsPage', 'call'], ['postsPage>browser', 'browser']], code: ['uiSpec', [16, 17, 18]], mem: ['browserCtx', 'uiFx'] },
 			{ phase: 'teardown', title: 'Teardown: the API deletes the seeded post',

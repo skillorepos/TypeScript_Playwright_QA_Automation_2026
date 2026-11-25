@@ -108,7 +108,7 @@ Click **Send**. The response looks like this:
 ```json
 {
   "token": "bb3d2d3b-8a1b-4c69-8d46-bec3321043ba",
-  "user": { "id": 2, "name": "Dev QA", "email": "dev@example.com", "role": "qa" }
+  "user": { "id": 2, "name": "QA", "email": "dev@example.com", "role": "qa" }
 }
 ```
 

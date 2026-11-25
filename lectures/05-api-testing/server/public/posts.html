@@ -22,6 +22,8 @@
 		ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
 		li { border: 1px solid #e3e6ee; border-radius: 8px; padding: 0.6rem 0.8rem; display: flex; justify-content: space-between; gap: 1rem; }
 		li .meta { color: #555; font-size: 0.85rem; }
+		li .actions { display: flex; align-items: center; gap: 0.5rem; }
+		li .actions button { background: #fff; color: #c92a2a; border: 1px solid #c92a2a; border-radius: 6px; padding: 0.2rem 0.6rem; cursor: pointer; }
 		.badge { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; align-self: center; }
 		.badge.published { background: #d3f9d8; color: #2b8a3e; }
 		.badge.draft { background: #fff3bf; color: #8a6d00; }
@@ -56,6 +58,26 @@
 
 	<script>
 		const $ = (id) => document.getElementById(id);
+		let currentUser;
+
+		function showStatus(text, isError = false) {
+			$('status').className = isError ? 'error' : '';
+			$('status').textContent = text;
+		}
+
+		// Same rule as the server: the author or an admin may delete a post.
+		const canDelete = (post) => post.authorId === currentUser.id || currentUser.role === 'admin';
+
+		async function deletePost(post) {
+			const response = await fetch(`/api/posts/${post.id}`, { method: 'DELETE' });
+			if (response.status === 204) {
+				showStatus(`Post "${post.title}" deleted`);
+			} else {
+				const result = await response.json();
+				showStatus(result.error, true);
+			}
+			await loadPosts();
+		}
 
 		async function loadPosts() {
 			const [posts, users] = await Promise.all([
@@ -76,7 +98,17 @@
 					const badge = document.createElement('span');
 					badge.className = `badge ${post.published ? 'published' : 'draft'}`;
 					badge.textContent = post.published ? 'Published' : 'Draft';
-					li.append(text, badge);
+					const actions = document.createElement('div');
+					actions.className = 'actions';
+					actions.append(badge);
+					if (canDelete(post)) {
+						const deleteButton = document.createElement('button');
+						deleteButton.type = 'button';
+						deleteButton.textContent = 'Delete';
+						deleteButton.addEventListener('click', () => deletePost(post));
+						actions.append(deleteButton);
+					}
+					li.append(text, actions);
 					return li;
 				}),
 			);
@@ -88,8 +120,8 @@
 				location.href = '/login.html';
 				return;
 			}
-			const user = await me.json();
-			$('whoami').textContent = `Signed in as ${user.name}`;
+			currentUser = await me.json();
+			$('whoami').textContent = `Signed in as ${currentUser.name}`;
 			await loadPosts();
 		}
 
@@ -106,15 +138,12 @@
 				}),
 			});
 			const result = await response.json();
-			const status = $('status');
 			if (response.ok) {
-				status.className = '';
-				status.textContent = `Post "${result.title}" created`;
+				showStatus(`Post "${result.title}" created`);
 				form.reset();
 				await loadPosts();
 			} else {
-				status.className = 'error';
-				status.textContent = result.details?.join(', ') ?? result.error;
+				showStatus(result.details?.join(', ') ?? result.error, true);
 			}
 		});
 

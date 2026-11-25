@@ -67,7 +67,7 @@ Lecture 5 has its own config because it needs the server. The root config skips 
 ├── playwright.config.ts        webServer + baseURL + projects (api, setup, ui-chrome, ui-firefox)
 ├── server/
 │   ├── server.mjs              the local REST API (Node built-in http, ~250 lines)
-│   └── public/                 login.html, posts.html: the UI that calls the same API
+│   └── public/                 login.html, posts.html (create + delete posts): the UI that calls the same API
 ├── api/                        reusable API layer (no tests here)
 │   ├── types.ts                User, Post, CreatePostInput, LoginResponse, ApiError
 │   ├── clients/
@@ -85,9 +85,12 @@ Lecture 5 has its own config because it needs the server. The root config skips 
 │   ├── request-basics.spec.ts  raw `request` fixture, same style as the slides
 │   ├── posts-crud.spec.ts      POST → GET → PATCH → PUT → DELETE → 404, plus 400 validation
 │   └── auth.spec.ts            200 / 400 / 401 / 403
-└── ui-tests/                   ← UI + API
-    ├── auth.setup.ts           sign in through the API once, save the session (storageState)
-    └── posts.spec.ts           API seeds → UI shows; UI creates → API confirms
+├── ui-tests/                   ← UI + API
+│   ├── auth.setup.ts           sign in through the API once, save the session (storageState)
+│   └── posts.spec.ts           API seeds → UI shows; UI creates → API confirms
+└── homework/                   ← STUDENT HOMEWORK (project: homework)
+    ├── README.md               the "Delete" button feature and the 3 tests to write
+    └── delete-post.spec.ts     test.fixme skeletons with TODO steps
 ```
 
 ## The architecture in layers
@@ -200,3 +203,12 @@ Differences from the slides, on purpose:
    in one test, so create the post with `new PostsApiClient(...)` and a second context.
 4. **Stretch:** Add a `/api/posts/:id/comments` endpoint to the server, a `CommentsApiClient`,
    a `comments` data fixture with cleanup, and one UI test that shows a seeded comment.
+
+## Homework
+
+Write 3 UI + API tests for the new **Delete** button on the posts page. Instructions:
+[homework/README.md](homework/README.md). Run them with:
+
+```bash
+npx playwright test -c lectures/05-api-testing --project=homework
+```

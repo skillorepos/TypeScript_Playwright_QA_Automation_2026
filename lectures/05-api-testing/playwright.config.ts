@@ -6,6 +6,7 @@
 //   npx playwright test -c lectures/05-api-testing                     all tests
 //   npx playwright test -c lectures/05-api-testing --project=api       API tests only
 //   npx playwright test -c lectures/05-api-testing --project=ui-chrome UI tests in Chrome
+//   npx playwright test -c lectures/05-api-testing --project=homework  homework tests
 import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 
@@ -56,6 +57,14 @@ export default defineConfig({
 			testDir: './ui-tests',
 			dependencies: ['setup'],
 			use: { ...devices['Desktop Firefox'], storageState: AUTH_FILE },
+		},
+
+		// Student homework (see homework/README.md). Same signed-in browser as ui-chrome.
+		{
+			name: 'homework',
+			testDir: './homework',
+			dependencies: ['setup'],
+			use: { ...devices['Desktop Chrome'], channel: 'chrome', storageState: AUTH_FILE },
 		},
 	],
 });

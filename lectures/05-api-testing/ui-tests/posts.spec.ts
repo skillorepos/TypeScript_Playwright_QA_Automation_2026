@@ -7,14 +7,15 @@ import { test, expect } from '../fixtures/ui.fixture';
 import { buildPost } from '../api/data/postFactory';
 import type { Post } from '../api/types';
 
-test('a post seeded through the API is shown in the UI', async ({ posts, postsPage }) => {
+test('a post seeded through the API is shown in the UI', async ({ page, posts, postsPage }) => {
 	// Arrange: one fast API call instead of filling in the form.
 	const post = await posts.create({ published: true });
 
 	// Act + Assert: the UI is what we really test here.
 	await postsPage.goto();
-	await expect(postsPage.signedInAs).toHaveText('Signed in as Dev QA');
-	await expect(postsPage.post(post.title)).toContainText('by Dev QA');
+	await page.pause();
+	await expect(postsPage.signedInAs).toHaveText('Signed in as QA');
+	await expect(postsPage.post(post.title)).toContainText('by QA');
 	await expect(postsPage.post(post.title)).toContainText('Published');
 	// No cleanup code: the `posts` fixture deletes the post after the test.
 });
