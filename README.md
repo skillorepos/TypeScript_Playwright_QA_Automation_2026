@@ -119,3 +119,20 @@ pattern works, with pros and cons. Run them with:
 ```bash
 npx playwright test lectures/04-workshop
 ```
+
+## Lecture 5: Automation API testing with Playwright
+
+[Lecture 5](lectures/05-api-testing/README.md) tests a small local REST API with Playwright's
+`request` fixture. The [server](lectures/05-api-testing/server/server.mjs) has no dependencies,
+and Playwright starts it automatically through `webServer`. `api-tests/` holds API-only tests
+(CRUD, validation, 401/403). `ui-tests/` signs in through the API once, saves the session with
+`storageState`, seeds data through the API, checks it in the UI and cleans up in a fixture.
+The lecture has its own config, so run it with:
+
+```bash
+npm run test:api     # runs the tests; starts the API server automatically
+npm run start:api    # starts only the API server + UI on http://localhost:3001
+```
+
+To see how the tests run step by step, open the animated walkthrough
+[api-flow.html](lectures/05-api-testing/api-flow.html) in a browser.

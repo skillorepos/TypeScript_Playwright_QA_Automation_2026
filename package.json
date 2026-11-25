@@ -9,6 +9,8 @@
     "test": "playwright test",
     "test:chrome": "playwright test --project=chrome",
     "test:firefox": "playwright test --project=firefox",
-    "test:workshop": "playwright test lectures/04-workshop"
+    "test:workshop": "playwright test lectures/04-workshop",
+    "test:api": "playwright test -c lectures/05-api-testing",
+    "start:api": "node lectures/05-api-testing/server/server.mjs"
   }
 }
