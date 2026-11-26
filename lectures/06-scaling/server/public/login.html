@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- DEVELOPMENT: Sign-in page that shows a role-specific banner, used by data-driven login tests. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Scaling Lab - Sign in</title>
+	<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+	<header class="topbar"></header>
+	<main>
+		<section id="login-section">
+			<h1>Sign in</h1>
+			<form id="login-form">
+				<label>Username <input name="username" type="text" autocomplete="username" /></label>
+				<label>Password <input name="password" type="password" autocomplete="current-password" /></label>
+				<button class="primary" type="submit">Sign in</button>
+				<p role="alert" id="error"></p>
+			</form>
+		</section>
+		<section id="dashboard" hidden>
+			<h1 id="banner"></h1>
+			<p id="signed-in-as"></p>
+		</section>
+	</main>
+	<script src="/header.js"></script>
+	<script>
+		const BANNERS = {
+			admin: 'Admin Dashboard',
+			editor: 'Content Studio',
+			member: 'Welcome, Member',
+			viewer: 'Welcome, Viewer',
+		};
+
+		document.getElementById('login-form').addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const form = event.target;
+			const response = await fetch('/api/login', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ username: form.username.value, password: form.password.value }),
+			});
+			const result = await response.json();
+			if (!response.ok) {
+				document.getElementById('error').textContent = result.error;
+				return;
+			}
+			document.getElementById('banner').textContent = BANNERS[result.role];
+			document.getElementById('signed-in-as').textContent = `Signed in as ${result.username} (${result.role})`;
+			document.getElementById('login-section').hidden = true;
+			document.getElementById('dashboard').hidden = false;
+		});
+	</script>
+</body>
+</html>

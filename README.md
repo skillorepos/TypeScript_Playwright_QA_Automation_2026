@@ -136,3 +136,40 @@ npm run start:api    # starts only the API server + UI on http://localhost:3001
 
 To see how the tests run step by step, open the animated walkthrough
 [api-flow.html](lectures/05-api-testing/api-flow.html) in a browser.
+
+## Lecture 6: Data-driven testing, configuration & parallel execution
+
+[Lecture 6](lectures/06-scaling/README.md) scales a suite with data-driven tests (typed arrays,
+shared datasets and JSON files), lifecycle hooks (`beforeAll`, `beforeEach`, `afterEach`,
+`afterAll`), a central `playwright.config.ts`, desktop and mobile projects (Chrome, Firefox,
+Safari, Pixel 7, iPhone 14, plus a Sofia locale/geolocation profile), parallel workers, serial
+mode and sharding. A small local [server](lectures/06-scaling/server/server.mjs) is started
+automatically through `webServer`. Run it with:
+
+```bash
+npm run test:scaling     # every project; starts the app automatically
+npm run start:scaling    # starts only the app on http://localhost:3002
+```
+
+The animated walkthrough [scaling-flow.html](lectures/06-scaling/scaling-flow.html) shows each topic step by step.
+
+## Final project: BookNest test automation framework
+
+The [final project](lectures/07-final-project/README.md) is a local online bookstore, **BookNest**.
+It has a frontend (catalog, cart, checkout, orders, admin) and a REST API, served by a
+dependency-free [server](lectures/07-final-project/app/server.mjs). Students build their own
+Playwright + TypeScript framework for it:
+
+- at least 7 UI tests and 3 API tests
+- Chrome and Firefox
+- parallel execution with 2 shards
+
+The README lists the app's pages, API and business rules, plus the business cases to cover.
+[GRADING.md](lectures/07-final-project/GRADING.md) is the shared 100-point rubric.
+[booknest-flow.html](lectures/07-final-project/booknest-flow.html) is an animated walkthrough of
+what happens inside the app (login, cart and prices, checkout and orders).
+
+```bash
+npm run start:final    # starts BookNest on http://localhost:3003
+npm run test:final     # runs the students' suite (lectures/07-final-project/playwright.config.ts)
+```

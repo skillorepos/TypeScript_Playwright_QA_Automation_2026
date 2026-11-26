@@ -1,0 +1,3380 @@
+<!DOCTYPE html>
+<!-- TESTING: Animated walkthrough of the Lecture 6 ideas: data-driven tests, hooks, projects/devices, parallel runs and shards. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaling Flow: how Lecture 6 grows one test into many runs</title>
+<!--
+	Interactive teaching aid for Lecture 6 (06-scaling).
+	Open this file directly in a browser; it needs no server and no internet.
+	Code snippets are copied from the real files, with their real line numbers.
+-->
+<style>
+	:root {
+		--bg: #0f172a; --panel: #111c33; --panel-2: #16233f; --line: #3b5683; --text: #f8fafc; --muted: #cbd5e1; --dim: #a5b4cf;
+		--test: #60a5fa; --builtin: #94a3b8; --factory: #a78bfa; --object: #34d399; --closure: #fbbf24; --data: #2dd4bf; --pom: #f472b6; --error: #f87171;
+		--call: #fb923c; --creates: #fbbf24; --returns: #34d399; --uses: #fde68a; --browser: #60a5fa; --arg: #2dd4bf;
+	}
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+	header { padding: 18px 24px 8px; }
+	h1 { margin: 0 0 4px; font-size: 26px; }
+	h1 small { color: var(--muted); font-weight: 400; font-size: 16px; }
+	.rules { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+	.rules li { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; font-size: 15px; color: var(--muted); }
+	.rules b { color: var(--text); }
+	code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.92em; color: #fde68a; background: #0b1224; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+	/* ---------- Intro panel: "What is a factory function?" ---------- */
+	.intro { margin: 12px 24px 4px; background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; }
+	.intro summary { list-style: none; cursor: pointer; padding: 12px 16px; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+	.intro summary::-webkit-details-marker { display: none; }
+	.intro summary::before { content: '▶'; color: var(--accent); font-size: 14px; transition: transform 0.2s; }
+	.intro[open] summary::before { transform: rotate(90deg); }
+	.intro summary small { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: auto; }
+	.intro summary:focus-visible { outline: 2px solid var(--accent); border-radius: 14px; }
+	.intro-body { padding: 0 16px 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; animation: fade 0.3s ease; }
+	@media (max-width: 900px) { .intro-body { grid-template-columns: 1fr; } }
+	.intro-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+	.intro-card h3 { margin: 0 0 8px; font-size: 17px; color: var(--accent); }
+	.intro-card p { margin: 0 0 8px; font-size: 16px; }
+	.intro-card ul { margin: 0; padding-left: 20px; font-size: 16px; }
+	.intro-card li { margin: 3px 0; }
+	.intro-card pre { margin: 6px 0 8px; background: #070d1c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: 14.5px/1.6 ui-monospace, Menlo, monospace; color: #f1f5f9; overflow-x: auto; }
+	.intro-card pre .c { color: #a5b4cf; font-style: italic; }
+	.intro-card pre .k { color: #d8b4fe; }
+	.intro-card pre .s { color: #86efac; }
+	.intro-card pre .u { color: #fde68a; font-weight: 700; }
+	.intro-card pre .e { color: #fca5a5; font-weight: 700; }
+	.intro-card.wide { grid-column: 1 / -1; }
+	.intro table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+	.intro th, .intro td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	.intro th { color: var(--muted); font-weight: 600; }
+	.intro .no h3 { color: var(--closure); }
+
+	/* ---------- Toolbar ---------- */
+	.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 24px; position: sticky; top: 0; z-index: 5; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+	.flows { display: flex; gap: 6px; flex-wrap: wrap; }
+	.flow-btn { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 7px 14px; font-size: 15px; cursor: pointer; text-align: left; }
+	.flow-btn small { display: block; color: var(--muted); font-size: 13px; }
+	.flow-btn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: var(--panel-2); }
+	.controls { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+	.controls button, .controls select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; height: 38px; min-width: 42px; cursor: pointer; font-size: 16px; }
+	.controls button.primary { background: var(--accent-btn); border-color: var(--accent-btn); min-width: 100px; }
+	.counter { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; min-width: 64px; text-align: center; }
+
+	.progress { display: flex; gap: 3px; padding: 8px 24px 0; }
+	.progress div { flex: 1; height: 8px; border-radius: 4px; opacity: 0.4; cursor: pointer; transition: opacity 0.2s, transform 0.2s; }
+	.progress div.past { opacity: 0.65; }
+	.progress div.current { opacity: 1; transform: scaleY(1.6); }
+
+	main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(420px, 1fr); gap: 16px; padding: 14px 24px 24px; align-items: start; }
+	.graph-card { position: sticky; top: 70px; }
+	.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+	.card h2 { margin: 0 0 10px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+	.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+	/* ---------- Graph ---------- */
+	svg { width: 100%; height: auto; display: block; }
+	.edge { fill: none; stroke: var(--line); stroke-width: 2; opacity: 0.4; transition: stroke 0.3s, opacity 0.3s; }
+	.edge.in-flow { opacity: 1; stroke: #6b86b8; stroke-width: 2.5; }
+	.edge.creates { stroke-dasharray: 2 5; }
+	.edge.uses { stroke-dasharray: 6 5; }
+	.anim { fill: none; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 6px currentColor); }
+	.anim.call { stroke: var(--call); color: var(--call); }
+	.anim.creates { stroke: var(--creates); color: var(--creates); }
+	.anim.returns { stroke: var(--returns); color: var(--returns); }
+	.anim.uses { stroke: var(--uses); color: var(--uses); }
+	.anim.browser { stroke: var(--browser); color: var(--browser); }
+	.anim.arg { stroke: var(--arg); color: var(--arg); }
+	.dot { filter: drop-shadow(0 0 8px currentColor); }
+
+	.node rect { fill: #0b1224; stroke: var(--k); stroke-width: 2; transition: fill 0.3s, opacity 0.3s, stroke-width 0.3s; }
+	.node { --k: var(--builtin); transition: opacity 0.35s; }
+	.node .title { fill: var(--text); font: 700 16px ui-monospace, Menlo, monospace; text-anchor: middle; }
+	.node .sub { fill: var(--muted); font-size: 13px; text-anchor: middle; }
+	.node .status { font-size: 13.5px; font-weight: 700; text-anchor: middle; fill: var(--muted); }
+	.node .badge { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-anchor: middle; fill: var(--k); }
+	.k-test { --k: var(--test); } .k-builtin { --k: var(--builtin); } .k-factory { --k: var(--factory); }
+	.k-object { --k: var(--object); } .k-closure { --k: var(--closure); } .k-data { --k: var(--data); }
+
+	.s-idle { opacity: 0.55; }
+	.s-unused { opacity: 0.28; }
+	.s-running rect, .s-used rect, .s-busy rect { fill: color-mix(in srgb, var(--k) 30%, #0b1224); stroke-width: 3; animation: pulse 1s ease-in-out infinite; }
+	.s-running .status, .s-used .status, .s-busy .status, .s-alive .status { fill: var(--k); }
+	.s-alive rect { fill: color-mix(in srgb, var(--k) 16%, #0b1224); }
+	.s-finished { opacity: 0.7; }
+	.s-finished rect { stroke-dasharray: 5 4; }
+	.s-error rect { stroke: var(--error); fill: color-mix(in srgb, var(--error) 25%, #0b1224); stroke-width: 3; }
+	.s-error .status { fill: var(--error); }
+	.s-done rect { stroke: #22c55e; fill: color-mix(in srgb, #22c55e 18%, #0b1224); }
+	.s-done .status { fill: #22c55e; }
+	@keyframes pulse { 0%, 100% { filter: drop-shadow(0 0 2px var(--k)); } 50% { filter: drop-shadow(0 0 14px var(--k)); } }
+
+	.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 15px; color: var(--muted); }
+	.legend span { display: inline-flex; align-items: center; gap: 6px; }
+	.sw { width: 12px; height: 12px; border-radius: 3px; border: 2px solid; display: inline-block; }
+	.ln { width: 22px; height: 0; border-top: 3px solid; display: inline-block; }
+
+	/* ---------- Narration ---------- */
+	.phase { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 10px; border-radius: 999px; color: #0b1224; }
+	.now h3 { margin: 10px 0 8px; font-size: 20px; }
+	.now p { margin: 0; color: var(--text); font-size: 17px; line-height: 1.6; }
+	.now .text { animation: fade 0.35s ease; }
+	@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+	/* ---------- Code ---------- */
+	.file { font: 14px ui-monospace, Menlo, monospace; color: var(--muted); margin-bottom: 6px; }
+	.file b { color: var(--text); }
+	pre.code { position: relative; max-height: 360px; overflow: auto; margin: 0; background: #070d1c; border: 1px solid var(--line); border-radius: 10px; padding: 8px 0; font: 14.5px/1.65 ui-monospace, Menlo, monospace; color: #f1f5f9; }
+	.code .l { display: block; padding: 0 12px 0 0; white-space: pre; border-left: 3px solid transparent; transition: background 0.3s; }
+	.code .l .n { display: inline-block; width: 42px; text-align: right; padding-right: 12px; color: var(--dim); user-select: none; }
+	.code .l.hl { background: var(--accent-hl); border-left-color: var(--accent); }
+	.code .l.hl .n { color: var(--text); font-weight: 700; }
+	.code .l.err { background: rgba(248, 113, 113, 0.28); border-left-color: var(--error); }
+	.tok-k { color: #d8b4fe; } .tok-s { color: #86efac; } .tok-c { color: #a5b4cf; font-style: italic; }
+
+	/* ---------- Closure memory ---------- */
+	.memory { display: flex; flex-direction: column; gap: 10px; }
+	.scope { border: 1px solid var(--k); border-radius: 10px; background: color-mix(in srgb, var(--k) 9%, #0b1224); padding: 8px 12px; animation: slide-in 0.4s ease; }
+	.scope.kept { animation: none; }
+	.scope-h { font: 700 15px ui-monospace, Menlo, monospace; color: var(--text); }
+	.scope-h small { font: 400 13px system-ui, sans-serif; color: var(--muted); margin-left: 6px; }
+	.vars { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0; font-size: 14.5px; }
+	.vars .v { font-family: ui-monospace, Menlo, monospace; color: #fde68a; padding: 0 4px; border-radius: 4px; transition: background 0.3s; }
+	.vars .d { color: var(--muted); }
+	.vars .hl { background: rgba(251, 191, 36, 0.35); color: #fff; }
+	.vars .d.hl { background: none; color: var(--text); font-weight: 600; }
+	.vars .ovr { color: var(--data); font-weight: 700; }
+	.pub { font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+	.pill { font: 13.5px ui-monospace, Menlo, monospace; color: #0b1224; background: var(--object); border-radius: 999px; padding: 0 8px; transition: box-shadow 0.3s; }
+	.pill.hl { box-shadow: 0 0 0 2px #fff, 0 0 12px var(--object); }
+	.empty { color: var(--dim); font-size: 14px; font-style: italic; }
+	@keyframes slide-in { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+	/* ---------- Timeline ---------- */
+	ol.timeline { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+	ol.timeline li { display: flex; gap: 8px; align-items: baseline; padding: 5px 10px; border-radius: 6px; cursor: pointer; color: var(--dim); font-size: 15px; }
+	ol.timeline li:hover { background: var(--panel-2); }
+	ol.timeline li.current { background: var(--accent-deep); color: #fff; font-weight: 700; }
+	ol.timeline li.past { color: var(--text); }
+	ol.timeline .pd { width: 11px; height: 11px; border-radius: 50%; flex: none; transform: translateY(1px); }
+	ol.timeline .num { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 18px; }
+
+	footer { padding: 0 24px 28px; color: var(--muted); font-size: 15px; line-height: 1.7; }
+	footer a { color: var(--test); }
+	footer nav { margin-top: 6px; }
+	footer nav a.here { color: var(--text); font-weight: 700; text-decoration: none; }
+	@media (max-width: 1100px) { main { grid-template-columns: 1fr; } .graph-card { position: static; } }
+
+	.edge.needs { stroke-dasharray: 8 4; }
+	.edge.request { stroke-dasharray: 3 4; }
+	.anim.needs { stroke: var(--needs); color: var(--needs); }
+	.anim.request { stroke: var(--request); color: var(--request); }
+	.anim.error { stroke: var(--error); color: var(--error); }
+
+	:root { --accent: #38bdf8; --accent-hl: rgba(56, 189, 248, 0.28); --accent-btn: #0369a1; --accent-deep: #0c4a6e; --needs: #e879f9; --request: #7dd3fc; }
+	.k-fixture { --k: var(--factory); } .k-client { --k: var(--object); } .k-config { --k: var(--closure); }
+	.k-file { --k: #fdba74; } .k-pom { --k: var(--pom); } .k-server { --k: var(--data); }
+	.k-ok { --k: #22c55e; } .k-error { --k: var(--error); }
+
+	/* ---------- API reference panel (Swagger-like) ---------- */
+	.api-docs { border-color: var(--data); }
+	.api-docs > summary::before { color: var(--data); }
+	.api-docs .intro-card h3 { color: var(--data); }
+	.api-docs .docs-body { padding: 0 16px 16px; animation: fade 0.3s ease; }
+	.docs-top { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+	@media (max-width: 1100px) { .docs-top { grid-template-columns: 1fr; } .docs-top > .intro-card { grid-column: 1 / -1; } }
+	.docs-tools { display: flex; gap: 8px; align-items: center; margin: 4px 0 10px; color: var(--muted); font-size: 15px; }
+	.docs-tools button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
+	.docs-top > .intro-card { grid-column: span 2; } .docs-top > .half { grid-column: span 3; } .docs-top > .full { grid-column: 1 / -1; }
+	.tag-h { margin: 16px 0 8px; font-size: 18px; color: var(--text); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+	details.ep { --m: var(--builtin); border: 1px solid color-mix(in srgb, var(--m) 70%, transparent); background: color-mix(in srgb, var(--m) 8%, #0b1224); border-radius: 10px; margin: 6px 0; }
+	details.ep > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 12px 84px minmax(220px, max-content) 1fr auto; gap: 14px; align-items: center; padding: 8px 12px; font-size: 16px; font-weight: 400; }
+	details.ep > summary::before { content: '▶'; color: var(--m); font-size: 12px; transform: none; transition: transform 0.2s; }
+	.api-docs details.ep:not([open]) > summary::before { transform: none; }
+	.api-docs details.ep[open] > summary::before { transform: rotate(90deg); }
+	details.ep > summary::-webkit-details-marker { display: none; }
+	details.ep > summary:focus-visible { outline: 2px solid var(--m); border-radius: 10px; }
+	details.ep.m-GET { --m: #60a5fa; } details.ep.m-POST { --m: #34d399; } details.ep.m-PUT { --m: #fb923c; } details.ep.m-PATCH { --m: #2dd4bf; } details.ep.m-DELETE { --m: #f87171; }
+	.method { background: var(--m); color: #0b1224; font: 800 14px ui-monospace, Menlo, monospace; text-align: center; border-radius: 6px; padding: 4px 0; }
+	.ep-path { font: 700 16px ui-monospace, Menlo, monospace; color: var(--text); }
+	.ep-sum { color: var(--muted); font-size: 15.5px; }
+	.access { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); white-space: nowrap; }
+	.access.auth, .access.author { color: #fde68a; border-color: #a16207; }
+	.ep-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 4px 14px 14px; border-top: 1px solid color-mix(in srgb, var(--m) 40%, transparent); animation: fade 0.25s ease; }
+	@media (max-width: 1100px) { .ep-body { grid-template-columns: 1fr; } }
+	.ep-body h4 { margin: 10px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+	.ep-body p { margin: 8px 0 0; font-size: 15.5px; }
+	.ep-body pre { margin: 0 0 6px; background: #070d1c; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: 14px/1.5 ui-monospace, Menlo, monospace; color: #f1f5f9; overflow-x: auto; }
+	.api-docs table { width: 100%; border-collapse: collapse; font-size: 15px; }
+	.api-docs th, .api-docs td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	.api-docs th { color: var(--muted); font-weight: 600; }
+	.resp { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin: 6px 0; }
+	.resp .code { font: 800 14px ui-monospace, Menlo, monospace; border-radius: 6px; padding: 1px 8px; margin-right: 8px; }
+	.resp.ok { border-color: #22c55e; } .resp.ok .code { background: #22c55e; color: #0b1224; }
+	.resp.bad { border-color: var(--error); } .resp.bad .code { background: var(--error); color: #0b1224; }
+	.resp .rd { font-size: 15px; color: var(--text); }
+	.resp pre { margin-top: 6px; }
+
+	/* ---------- Lecture 6 (06-scaling) ---------- */
+	:root { --accent: #a78bfa; --accent-hl: rgba(167, 139, 250, 0.28); --accent-btn: #6d28d9; --accent-deep: #4c1d95; }
+	.k-loop { --k: var(--pom); } .k-hook { --k: var(--factory); } .k-runner { --k: var(--object); } .k-shard { --k: #7dd3fc; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Scaling Flow <small>how one test body becomes many tests, runs on many devices, and runs in parallel</small></h1>
+	<ul class="rules">
+		<li><b>1.</b> A <code>for…of</code> loop + <code>test()</code> = <b>one test per data row</b></li>
+		<li><b>2.</b> <b>Hooks</b> prepare and clean up around <b>every</b> test</li>
+		<li><b>3.</b> A <b>project</b> runs the same tests with other settings (browser, device)</li>
+		<li><b>4.</b> <b>Workers</b> run tests at the same time, <b>shards</b> split them between machines</li>
+	</ul>
+</header>
+
+<!-- Collapsible theory panel. Closed by default so the animation stays on screen; toggle with a click or the "I" key. -->
+<details class="intro" id="intro">
+	<summary>Scaling a test suite: the basics in 2 minutes <small>click or press <code>I</code> to show / hide</small></summary>
+	<div class="intro-body">
+
+		<div class="intro-card">
+			<h3>1. Three problems of a growing suite</h3>
+			<table>
+				<tr><th>Problem</th><th>Fix</th></tr>
+				<tr><td>The same test copy-pasted for every input</td><td><b>data-driven tests</b></td></tr>
+				<tr><td>The same setup at the top of every test</td><td><b>hooks</b> + <code>playwright.config.ts</code></td></tr>
+				<tr><td>Slow runs, only one browser checked</td><td><b>projects</b>, <b>workers</b>, <b>shards</b></td></tr>
+			</table>
+		</div>
+
+		<div class="intro-card">
+			<h3>2. Anatomy of a data-driven test</h3>
+<pre><span class="k">const</span> rows = [ { role: <span class="s">'Admin'</span>, … }, { role: <span class="s">'Editor'</span>, … } ];
+
+<span class="k">for</span> (<span class="k">const</span> <span class="u">tc</span> <span class="k">of</span> rows) {
+  <span class="c">// runs while Playwright COLLECTS tests:</span>
+  <span class="c">// every call registers one more test</span>
+  <span class="k">test</span>(<span class="s">`login as ${<span class="u">tc</span>.role}`</span>, <span class="k">async</span> ({ page }) => {
+    <span class="c">// same steps, values from tc</span>
+  });
+}</pre>
+		</div>
+
+		<div class="intro-card wide">
+			<h3>3. Hooks: what runs when</h3>
+			<table>
+				<tr><th>Hook</th><th>Runs</th><th>Typical use</th><th>Can use <code>page</code> / <code>request</code>?</th></tr>
+				<tr><td><code>test.beforeAll</code></td><td>once per <b>worker</b>, before its tests</td><td>log, read a file, expensive one-time setup</td><td>no</td></tr>
+				<tr><td><code>test.beforeEach</code></td><td>before <b>every</b> test</td><td>create data through the API, open a page</td><td>yes</td></tr>
+				<tr><td><code>test.afterEach</code></td><td>after every test, <b>even a failed one</b></td><td>delete the data the test created</td><td>yes</td></tr>
+				<tr><td><code>test.afterAll</code></td><td>once per <b>worker</b>, after its tests</td><td>final log, close shared resources</td><td>no</td></tr>
+			</table>
+		</div>
+
+		<div class="intro-card">
+			<h3>4. A project = the same tests, other settings</h3>
+			<p>Every project runs the matching spec files again, with its own <code>use</code> options.</p>
+<pre>{ name: <span class="s">'Mobile Safari'</span>,
+  use: { ...<span class="u">devices</span>[<span class="s">'iPhone 14'</span>] } }
+<span class="c">// = viewport 390x664, isMobile, hasTouch,</span>
+<span class="c">//   iPhone user agent, WebKit engine</span></pre>
+			<p>The test code does not change. Only the browser it runs in changes.</p>
+		</div>
+
+		<div class="intro-card">
+			<h3>5. Workers vs shards</h3>
+			<table>
+				<tr><th></th><th>Workers</th><th>Shards</th></tr>
+				<tr><td>What</td><td>processes on <b>one</b> machine</td><td>parts of the suite on <b>many</b> machines</td></tr>
+				<tr><td>How</td><td><code>--workers=4</code>, <code>fullyParallel</code></td><td><code>--shard=1/2</code>, <code>--shard=2/2</code></td></tr>
+				<tr><td>Limit</td><td>CPU cores of the machine</td><td>how many CI jobs you pay for</td></tr>
+			</table>
+			<p>Both need <b>independent tests</b>: no shared data, no fixed order.</p>
+		</div>
+
+		<div class="intro-card wide no">
+			<h3>6. Watch out for</h3>
+			<ul>
+				<li><b>Duplicate titles.</b> Put the row's value in the title: <code>`login as ${tc.role}`</code>. It also tells you which row failed.</li>
+				<li><b>Shared data.</b> Two parallel tests that use the same user or the same email will break each other. Create unique data (<code>randomUUID()</code>) per test.</li>
+				<li><b>Module variables are not shared between workers.</b> Every worker is its own process with its own copy of the file.</li>
+				<li><b>Serial mode is the exception</b>, not the rule. It makes a group slow and one failure skips the rest.</li>
+			</ul>
+		</div>
+	</div>
+</details>
+
+<div class="toolbar">
+	<div class="flows" id="flows"></div>
+	<div class="controls">
+		<button id="reset" title="Restart (Home)">⏮</button>
+		<button id="prev" title="Previous step (←)">◀</button>
+		<button id="play" class="primary" title="Play / pause (Space)">▶ Play</button>
+		<button id="next" title="Next step (→)">▶|</button>
+		<span class="counter" id="counter"></span>
+		<select id="speed" title="Speed">
+			<option value="0.6">0.6×</option>
+			<option value="1" selected>1×</option>
+			<option value="1.6">1.6×</option>
+		</select>
+	</div>
+</div>
+<div class="progress" id="progress"></div>
+
+<main>
+	<section class="card graph-card">
+		<h2>What calls what <span style="text-transform:none;letter-spacing:0">(spec → data, hooks, fixtures → runner settings → server)</span></h2>
+		<svg id="graph" viewBox="0 40 1000 610" role="img" aria-label="Lecture 6 scaling graph">
+			<defs>
+				<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b5683"/></marker>
+			</defs>
+			<g id="edges"></g>
+			<g id="anims"></g>
+			<g id="nodes"></g>
+		</svg>
+		<div class="legend">
+			<span><i class="sw" style="border-color:var(--test)"></i>spec file</span>
+			<span><i class="sw" style="border-color:var(--data)"></i>test data</span>
+			<span><i class="sw" style="border-color:var(--pom)"></i>data-driven loop</span>
+			<span><i class="sw" style="border-color:var(--factory)"></i>hooks</span>
+			<span><i class="sw" style="border-color:var(--builtin)"></i>built-in fixture / browser</span>
+			<span><i class="sw" style="border-color:var(--closure)"></i>config / project</span>
+			<span><i class="sw" style="border-color:var(--object)"></i>workers</span>
+			<span><i class="sw" style="border-color:#7dd3fc"></i>shards</span>
+			<span><i class="sw" style="border-color:#fdba74"></i>report</span>
+			<span><i class="ln" style="border-color:var(--call)"></i>call</span>
+			<span><i class="ln" style="border-color:var(--arg)"></i>data / settings flow in</span>
+			<span><i class="ln" style="border-color:var(--needs)"></i>hook uses a fixture</span>
+			<span><i class="ln" style="border-color:var(--request)"></i>HTTP request</span>
+			<span><i class="ln" style="border-color:var(--returns)"></i>2xx response</span>
+			<span><i class="ln" style="border-color:var(--error)"></i>4xx / failure</span>
+			<span><i class="ln" style="border-color:var(--creates)"></i>creates / registers</span>
+			<span><i class="ln" style="border-color:var(--browser)"></i>works in the browser</span>
+		</div>
+	</section>
+
+	<div class="side">
+		<section class="card now" id="now"></section>
+		<section class="card">
+			<h2>Code running now</h2>
+			<div class="file" id="file"></div>
+			<pre class="code" id="code"></pre>
+		</section>
+		<section class="card">
+			<h2>Values at this step <span style="text-transform:none;letter-spacing:0">(ids and UUIDs are shortened examples)</span></h2>
+			<div class="memory" id="memory"></div>
+		</section>
+		<section class="card">
+			<h2>All steps</h2>
+			<ol class="timeline" id="timeline"></ol>
+		</section>
+	</div>
+</main>
+
+<footer>
+	Files: <code>playwright.config.ts</code>, <code>test-data/logins.ts</code>, <code>test-data/emails.ts</code>, <code>tests/1-data-driven/*</code>, <code>tests/2-hooks/*</code>, <code>tests/3-devices/*</code>, <code>tests/4-parallel/*</code>, <code>README.md</code>.
+	Keyboard: <code>←</code> <code>→</code> step, <code>Space</code> play/pause, <code>1</code> <code>2</code> <code>3</code> <code>4</code> pick a flow, <code>I</code> show/hide the basics panel.
+	<nav>More: <a href="README.md">Lecture 6 README</a> · <a href="../05-api-testing/api-flow.html">Lecture 5: API test walkthrough</a> · <a href="../07-final-project/booknest-flow.html">Final project: BookNest walkthrough</a></nav>
+</footer>
+
+<script>
+// ===================================================================================
+// 1. GRAPH: spec → data / loop / hooks / fixtures → project, workers, shards, report, browser → server
+// ===================================================================================
+const NODES = {
+	"spec": {
+		"x": 62,
+		"y": 345,
+		"w": 100,
+		"h": 560,
+		"kind": "test",
+		"label": "SPEC",
+		"sub": "*.spec.ts"
+	},
+	"config": {
+		"x": 520,
+		"y": 70,
+		"w": 300,
+		"kind": "config",
+		"label": "playwright.config.ts",
+		"sub": "projects · workers · webServer",
+		"badge": "CONFIG"
+	},
+	"data": {
+		"x": 250,
+		"y": 165,
+		"w": 190,
+		"kind": "data",
+		"label": "test-data",
+		"sub": "logins · emails · JSON",
+		"badge": "DATA"
+	},
+	"loop": {
+		"x": 250,
+		"y": 265,
+		"w": 190,
+		"kind": "loop",
+		"label": "for…of → test()",
+		"sub": "1 row = 1 test",
+		"badge": "DATA-DRIVEN"
+	},
+	"hooks": {
+		"x": 250,
+		"y": 365,
+		"w": 190,
+		"kind": "hook",
+		"label": "hooks",
+		"sub": "beforeEach · afterEach",
+		"badge": "LIFECYCLE"
+	},
+	"request": {
+		"x": 250,
+		"y": 465,
+		"w": 190,
+		"kind": "builtin",
+		"label": "request",
+		"sub": "API calls, no browser",
+		"badge": "BUILT-IN FIXTURE"
+	},
+	"page": {
+		"x": 250,
+		"y": 565,
+		"w": 190,
+		"kind": "builtin",
+		"label": "page",
+		"sub": "a browser tab",
+		"badge": "BUILT-IN FIXTURE"
+	},
+	"project": {
+		"x": 520,
+		"y": 165,
+		"w": 210,
+		"kind": "config",
+		"label": "project",
+		"sub": "Desktop Chrome · Pixel 7 …",
+		"badge": "PROJECT"
+	},
+	"worker": {
+		"x": 520,
+		"y": 265,
+		"w": 210,
+		"kind": "runner",
+		"label": "workers",
+		"sub": "processes in parallel",
+		"badge": "RUNNER"
+	},
+	"shard": {
+		"x": 520,
+		"y": 365,
+		"w": 210,
+		"kind": "shard",
+		"label": "shards",
+		"sub": "--shard=1/2 · 2/2",
+		"badge": "CI MACHINES"
+	},
+	"report": {
+		"x": 520,
+		"y": 465,
+		"w": 210,
+		"kind": "file",
+		"label": "HTML report",
+		"sub": "one line per test",
+		"badge": "OUTPUT"
+	},
+	"browser": {
+		"x": 520,
+		"y": 565,
+		"w": 210,
+		"kind": "builtin",
+		"label": "browser context",
+		"sub": "viewport · touch · locale",
+		"badge": "EMULATED DEVICE"
+	},
+	"server": {
+		"x": 910,
+		"y": 345,
+		"w": 140,
+		"h": 560,
+		"kind": "server",
+		"label": "server.mjs",
+		"sub": "localhost:3002"
+	}
+};
+const H = 60;
+const FINISHING = [
+	"config"
+];
+const MEMORY_EMPTY = "empty: nothing to show at this step";
+
+// [from, to, kind, optional custom SVG path for edges that don't run left to right]
+const EDGES = [
+	[
+		"config",
+		"server",
+		"creates"
+	],
+	[
+		"config",
+		"project",
+		"creates",
+		"M440,100 L440,131"
+	],
+	[
+		"spec",
+		"data",
+		"call"
+	],
+	[
+		"data",
+		"loop",
+		"arg",
+		"M170,195 L170,231"
+	],
+	[
+		"spec",
+		"loop",
+		"call"
+	],
+	[
+		"loop",
+		"report",
+		"creates"
+	],
+	[
+		"spec",
+		"hooks",
+		"call"
+	],
+	[
+		"hooks",
+		"request",
+		"needs",
+		"M170,395 L170,431"
+	],
+	[
+		"spec",
+		"request",
+		"call"
+	],
+	[
+		"request",
+		"server",
+		"request",
+		"M345,465 C390,518 780,518 836,470"
+	],
+	[
+		"spec",
+		"page",
+		"call"
+	],
+	[
+		"page",
+		"browser",
+		"browser"
+	],
+	[
+		"browser",
+		"server",
+		"request"
+	],
+	[
+		"project",
+		"browser",
+		"arg",
+		"M625,175 C700,210 700,530 629,558"
+	],
+	[
+		"spec",
+		"worker",
+		"call",
+		"M112,312 C300,312 380,268 411,265"
+	],
+	[
+		"worker",
+		"server",
+		"request"
+	],
+	[
+		"spec",
+		"shard",
+		"call",
+		"M112,412 C300,412 380,368 411,365"
+	],
+	[
+		"shard",
+		"report",
+		"creates",
+		"M440,395 L440,431"
+	]
+];
+const TEMP = {};
+
+// ===================================================================================
+// 2. CODE SNIPPETS: copied from the real files, with their real line numbers.
+// ===================================================================================
+const CODE = {
+	"pkg": {
+		"file": "../../package.json",
+		"start": 15,
+		"lines": [
+			"    \"test:scaling\": \"playwright test -c lectures/06-scaling\","
+		]
+	},
+	"config": {
+		"file": "playwright.config.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Lecture 6 Playwright config: data-driven tests, hooks, devices and parallel runs.",
+			"//",
+			"// Run from the repository root (see README.md for more):",
+			"//   npm run test:scaling                                                   everything",
+			"//   npx playwright test -c lectures/06-scaling --project=api               API specs only",
+			"//   npx playwright test -c lectures/06-scaling --project=\"Mobile Safari\"   one device",
+			"import { defineConfig, devices } from '@playwright/test';",
+			"",
+			"const PORT = 3002;",
+			"// Run the same suite against another environment without touching a test:",
+			"//   BASE_URL=https://staging.example.com npx playwright test -c lectures/06-scaling",
+			"const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;",
+			"",
+			"// The file name decides which projects run a spec (test discovery: testMatch / testIgnore).",
+			"//   *.api.spec.ts     -> 'api' project only. No browser is launched for them.",
+			"//   *.sofia.spec.ts   -> 'Sofia Mobile User' project only.",
+			"//   any other spec    -> every desktop and mobile browser project.",
+			"const API_SPECS = /\\.api\\.spec\\.ts$/;",
+			"const SOFIA_SPECS = /\\.sofia\\.spec\\.ts$/;",
+			"// Shared by the 5 browser projects below: \"run every spec EXCEPT the api and sofia ones\".",
+			"// `...browserSpecs` copies this setting into each project, so it is written only once.",
+			"const browserSpecs = { testIgnore: [API_SPECS, SOFIA_SPECS] };",
+			"",
+			"export default defineConfig({",
+			"  testDir: './tests',",
+			"",
+			"  // Timeouts & retries",
+			"  timeout: 30_000, // one test, including its hooks and fixtures",
+			"  expect: { timeout: 5_000 }, // one web-first assertion (toBeVisible, toHaveText, ...)",
+			"  retries: process.env.CI ? 2 : 0,",
+			"  forbidOnly: !!process.env.CI,",
+			"",
+			"  // Parallelism: run the tests INSIDE each file in parallel too, not only the files.",
+			"  fullyParallel: true,",
+			"  // Fixed on CI for stable timings. Locally `undefined` means half of the CPU cores.",
+			"  workers: process.env.CI ? 2 : undefined,",
+			"",
+			"  reporter: [['html', { outputFolder: '../../playwright-report', open: 'never' }], ['list']],",
+			"  outputDir: '../../test-results',",
+			"",
+			"  // Shared options for every project. A project can override any of them.",
+			"  use: {",
+			"    baseURL: BASE_URL, // page.goto('/login') -> http://localhost:3002/login",
+			"    screenshot: 'only-on-failure',",
+			"    trace: 'on-first-retry',",
+			"  },",
+			"",
+			"  // Start the local app before the tests. Skipped when BASE_URL points to a real environment.",
+			"  webServer: process.env.BASE_URL",
+			"    ? undefined",
+			"    : {",
+			"        command: 'node server/server.mjs',",
+			"        url: `${BASE_URL}/api/health`,",
+			"        reuseExistingServer: !process.env.CI,",
+			"        env: { PORT: String(PORT) },",
+			"      },",
+			"",
+			"  // One project = one full run of the matching specs with these settings.",
+			"  // `devices['Pixel 7']` is a ready-made set of options (viewport, userAgent, isMobile,",
+			"  // hasTouch, browser engine); the `...` spread copies them into `use`.",
+			"  projects: [",
+			"    // API-only specs: `request` needs no browser, so they run once, not once per device.",
+			"    { name: 'api', testMatch: API_SPECS },",
+			"",
+			"    // Desktop browser engines",
+			"    { name: 'Desktop Chrome', use: { ...devices['Desktop Chrome'] }, ...browserSpecs },",
+			"    { name: 'Desktop Firefox', use: { ...devices['Desktop Firefox'] }, ...browserSpecs },",
+			"    { name: 'Desktop Safari', use: { ...devices['Desktop Safari'] }, ...browserSpecs },",
+			"",
+			"    // Mobile emulation: viewport, deviceScaleFactor, isMobile, hasTouch and userAgent",
+			"    { name: 'Mobile Chrome', use: { ...devices['Pixel 7'] }, ...browserSpecs },",
+			"    { name: 'Mobile Safari', use: { ...devices['iPhone 14'] }, ...browserSpecs },",
+			"",
+			"    // A device plus a custom locale, time zone, location and permission.",
+			"    {",
+			"      name: 'Sofia Mobile User',",
+			"      testMatch: SOFIA_SPECS,",
+			"      use: {",
+			"        ...devices['Pixel 7'],",
+			"        locale: 'bg-BG',",
+			"        timezoneId: 'Europe/Sofia',",
+			"        geolocation: { latitude: 42.6977, longitude: 23.3219 },",
+			"        permissions: ['geolocation'],",
+			"      },",
+			"    },",
+			"  ],",
+			"});"
+		]
+	},
+	"logins": {
+		"file": "test-data/logins.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Typed login cases shared by the data-driven login specs.",
+			"//",
+			"// Test data lives OUTSIDE the spec, so adding a role is a one-line change here and the",
+			"// spec file does not change at all.",
+			"",
+			"export interface LoginCase {",
+			"  role: string;",
+			"  username: string;",
+			"  password: string;",
+			"  expectedBanner: string;",
+			"}",
+			"",
+			"export const loginCases: LoginCase[] = [",
+			"  { role: 'Admin', username: 'admin', password: 'admin123', expectedBanner: 'Admin Dashboard' },",
+			"  { role: 'Editor', username: 'editor', password: 'editor123', expectedBanner: 'Content Studio' },",
+			"  { role: 'Viewer', username: 'viewer', password: 'viewer123', expectedBanner: 'Welcome, Viewer' },",
+			"];",
+			"",
+			"export interface InvalidLoginCase {",
+			"  scenario: string;",
+			"  username: string;",
+			"  password: string;",
+			"}",
+			"",
+			"export const invalidLogins: InvalidLoginCase[] = [",
+			"  { scenario: 'wrong password', username: 'admin', password: 'wrong-password' },",
+			"  { scenario: 'unknown user', username: 'nobody', password: 'admin123' },",
+			"  { scenario: 'empty fields', username: '', password: '' },",
+			"];"
+		]
+	},
+	"loginSpec": {
+		"file": "tests/1-data-driven/login-roles.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Data-driven login: one test body, generated once per row of typed data.",
+			"//",
+			"// Without data-driven testing this file would contain 6 copy-pasted tests. Here the logic is",
+			"// written once and the loops generate the tests. Add a row to test-data/logins.ts to add a test.",
+			"import { test, expect } from '@playwright/test';",
+			"import { invalidLogins, loginCases } from '../../test-data/logins';",
+			"",
+			"test.describe('Login per role', () => {",
+			"  for (const tc of loginCases) {",
+			"    // The dynamic value in the title keeps every test name unique (Playwright requires it)",
+			"    // and tells you WHICH row failed in the report.",
+			"    test(`login succeeds for role: ${tc.role}`, async ({ page }) => {",
+			"      await page.goto('/login');",
+			"      await page.getByLabel('Username').fill(tc.username);",
+			"      await page.getByLabel('Password').fill(tc.password);",
+			"      await page.getByRole('button', { name: 'Sign in' }).click();",
+			"",
+			"      await expect(page.getByRole('heading', { name: tc.expectedBanner })).toBeVisible();",
+			"    });",
+			"  }",
+			"});",
+			"",
+			"test.describe('Login is rejected', () => {",
+			"  for (const { scenario, username, password } of invalidLogins) {",
+			"    test(`login fails: ${scenario}`, async ({ page }) => {",
+			"      await page.goto('/login');",
+			"      await page.getByLabel('Username').fill(username);",
+			"      await page.getByLabel('Password').fill(password);",
+			"      await page.getByRole('button', { name: 'Sign in' }).click();",
+			"",
+			"      await expect(page.getByRole('alert')).toHaveText('Invalid username or password');",
+			"    });",
+			"  }",
+			"});"
+		]
+	},
+	"regApi": {
+		"file": "tests/1-data-driven/registration.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: The SAME email dataset as the UI spec, checked directly against the API.",
+			"//",
+			"// `.api.spec.ts` -> runs only in the 'api' project (see playwright.config.ts), so these",
+			"// tests run once instead of once per browser and device.",
+			"import { test, expect } from '@playwright/test';",
+			"import { invalidEmails, validEmails } from '../../test-data/emails';",
+			"",
+			"test.describe('POST /api/register', () => {",
+			"  for (const { input, error } of invalidEmails) {",
+			"    test(`400 for \"${input || '(empty)'}\" -> ${error}`, async ({ request }) => {",
+			"      const response = await request.post('/api/register', { data: { email: input } });",
+			"",
+			"      expect(response.status()).toBe(400);",
+			"      expect(await response.json()).toEqual({ error });",
+			"    });",
+			"  }",
+			"",
+			"  for (const email of validEmails) {",
+			"    test(`201 for \"${email}\"`, async ({ request }) => {",
+			"      const response = await request.post('/api/register', { data: { email } });",
+			"",
+			"      expect(response.status()).toBe(201);",
+			"      expect(await response.json()).toEqual({ email });",
+			"    });",
+			"  }",
+			"});"
+		]
+	},
+	"hookOrder": {
+		"file": "tests/2-hooks/hook-order.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Makes the hook execution order visible, including \"beforeAll runs once PER WORKER\".",
+			"//",
+			"// Run it and read the console output:",
+			"//   npx playwright test -c lectures/06-scaling hook-order --workers=1   one beforeAll, one afterAll",
+			"//   npx playwright test -c lectures/06-scaling hook-order --workers=3   one pair PER worker",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"// Every worker process loads this file on its own, so each worker has its own `events` array.",
+			"// That is also why module-level variables can't be used to share state between workers.",
+			"const events: string[] = [];",
+			"",
+			"function log(workerIndex: number, event: string): void {",
+			"  events.push(event);",
+			"  console.log(`[worker ${workerIndex}] ${event}`);",
+			"}",
+			"",
+			"test.describe('Hook execution order', () => {",
+			"  // Only worker-scoped fixtures (browser, playwright) are allowed in beforeAll/afterAll.",
+			"  // Test-scoped ones like `page` or `request` are not, so this hook uses only `testInfo`.",
+			"  test.beforeAll(async ({}, testInfo) => {",
+			"    log(testInfo.workerIndex, 'beforeAll');",
+			"  });",
+			"",
+			"  test.beforeEach(async ({}, testInfo) => {",
+			"    log(testInfo.workerIndex, `  beforeEach -> ${testInfo.title}`);",
+			"  });",
+			"",
+			"  test.afterEach(async ({}, testInfo) => {",
+			"    // afterEach runs even when the test failed; testInfo.status tells you how it ended.",
+			"    log(testInfo.workerIndex, `  afterEach  -> ${testInfo.title} (${testInfo.status})`);",
+			"  });",
+			"",
+			"  test.afterAll(async ({}, testInfo) => {",
+			"    log(testInfo.workerIndex, 'afterAll');",
+			"  });",
+			"",
+			"  for (const name of ['test 1', 'test 2', 'test 3']) {",
+			"    test(name, async ({}, testInfo) => {",
+			"      log(testInfo.workerIndex, `    ${name}`);",
+			"",
+			"      // In THIS worker, beforeAll ran first and beforeEach ran right before this test.",
+			"      // events.at(-1) is the line logged just above, so at(-2) is the one before it.",
+			"      expect(events[0]).toBe('beforeAll');",
+			"      expect(events.at(-2)).toBe(`  beforeEach -> ${name}`);",
+			"    });",
+			"  }",
+			"});"
+		]
+	},
+	"profile": {
+		"file": "tests/2-hooks/user-profile.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Hooks in practice: beforeEach seeds a user through the API, afterEach deletes it.",
+			"//",
+			"// Every test gets its own fresh user, and cleanup runs even when the test fails.",
+			"// (Lecture 5 did the same with a fixture. Hooks are the simpler, file-local version.)",
+			"import { randomUUID } from 'node:crypto';",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"test.describe('User Profile Management', () => {",
+			"  // Filled by beforeEach, read by the test and by afterEach.",
+			"  // Safe to share: tests in one worker run one after another, and every worker has its",
+			"  // own copy of these variables.",
+			"  let userId: number | undefined;",
+			"  let email: string;",
+			"",
+			"  // SETUP: runs before EVERY test in this describe, so every test gets its own new user.",
+			"  test.beforeEach(async ({ request, page }) => {",
+			"    // randomUUID, not Date.now(): two parallel workers can get the same millisecond.",
+			"    email = `user-${randomUUID()}@test.com`;",
+			"",
+			"    // Create the user through the API: fast, and not what these tests are about.",
+			"    const res = await request.post('/api/users', { data: { name: 'Temp User', email } });",
+			"    expect(res.status()).toBe(201);",
+			"    userId = (await res.json()).id;",
+			"",
+			"    // Every test starts on the new user's profile page.",
+			"    await page.goto(`/users/${userId}`);",
+			"  });",
+			"",
+			"  // CLEANUP: runs after EVERY test, even when the test failed.",
+			"  test.afterEach(async ({ request }) => {",
+			"    if (userId) {",
+			"      const res = await request.delete(`/api/users/${userId}`);",
+			"      // 404 is fine: a test may have deleted the user itself.",
+			"      expect([204, 404]).toContain(res.status());",
+			"      userId = undefined;",
+			"    }",
+			"  });",
+			"",
+			"  test('displays user profile heading', async ({ page }) => {",
+			"    await expect(page.getByRole('heading', { name: 'Temp User' })).toBeVisible();",
+			"  });",
+			"",
+			"  test('displays the email that was seeded', async ({ page }) => {",
+			"    await expect(page.getByText(email)).toBeVisible();",
+			"  });",
+			"",
+			"  test('shows \"User not found\" after the user is deleted', async ({ page, request }) => {",
+			"    // This test deletes the user itself; afterEach then gets 404 and that is fine.",
+			"    expect((await request.delete(`/api/users/${userId}`)).status()).toBe(204);",
+			"",
+			"    await page.reload();",
+			"    await expect(page.getByRole('heading', { name: 'User not found' })).toBeVisible();",
+			"  });",
+			"});"
+		]
+	},
+	"menu": {
+		"file": "tests/3-devices/responsive-menu.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: One responsive navigation, checked on desktop AND mobile projects.",
+			"//",
+			"// The same file runs in every browser project. `isMobile` comes from the project's device",
+			"// (devices['Pixel 7'] sets isMobile: true), so each test skips where it does not apply.",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"test.describe('Responsive navigation', () => {",
+			"  test.beforeEach(async ({ page }) => {",
+			"    await page.goto('/');",
+			"  });",
+			"",
+			"  test('desktop shows the navigation links', async ({ page, isMobile }) => {",
+			"    // isMobile is true in the Pixel 7 / iPhone 14 projects. skip(true) stops this test there.",
+			"    test.skip(isMobile, 'Desktop layout only');",
+			"",
+			"    const nav = page.getByRole('navigation', { name: 'Main' });",
+			"    await expect(nav.getByRole('link', { name: 'Register' })).toBeVisible();",
+			"    await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();",
+			"  });",
+			"",
+			"  test('mobile hides the links behind a Menu button', async ({ page, isMobile }) => {",
+			"    test.skip(!isMobile, 'Mobile layout only');",
+			"",
+			"    const menu = page.getByRole('button', { name: 'Menu' });",
+			"    const register = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Register' });",
+			"    await expect(register).toBeHidden();",
+			"",
+			"    // tap() needs hasTouch: true, which every mobile device descriptor sets.",
+			"    await menu.tap();",
+			"    await expect(menu).toHaveAttribute('aria-expanded', 'true');",
+			"    await expect(register).toBeVisible();",
+			"  });",
+			"});"
+		]
+	},
+	"deviceInfo": {
+		"file": "tests/3-devices/device-info.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Proves what device emulation changes: the viewport and touch support.",
+			"//",
+			"// The expected values are not hardcoded. They come from the current project's settings,",
+			"// so the same test passes on a desktop browser, a Pixel 7 and an iPhone 14.",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"test('the page sees the emulated viewport and touch support', async ({ page, hasTouch }, testInfo) => {",
+			"  await page.goto('/device');",
+			"",
+			"  // The size the project gave the browser, e.g. { width: 1280, height: 720 } on desktop.",
+			"  const viewport = page.viewportSize();",
+			"  expect(viewport, `viewport of ${testInfo.project.name}`).not.toBeNull();",
+			"  await expect(page.locator('#viewport')).toHaveText(`${viewport?.width} x ${viewport?.height}`);",
+			"  await expect(page.locator('#touch')).toHaveText(hasTouch ? 'yes' : 'no');",
+			"});"
+		]
+	},
+	"sofia": {
+		"file": "tests/3-devices/location.sofia.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Locale, time zone and geolocation set by the 'Sofia Mobile User' project.",
+			"//",
+			"// `.sofia.spec.ts` -> runs only in that project (see playwright.config.ts). Nothing about",
+			"// Sofia is written in this test: the project emulates it, the test only checks the result.",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"test('a Sofia mobile user sees a Bulgarian locale, time zone and location', async ({ page }) => {",
+			"  await page.goto('/device');",
+			"",
+			"  await expect(page.locator('#language')).toHaveText('bg-BG');",
+			"  await expect(page.locator('#timezone')).toHaveText('Europe/Sofia');",
+			"",
+			"  // Works without a browser prompt because the project grants permissions: ['geolocation'].",
+			"  await page.getByRole('button', { name: 'Show my location' }).tap();",
+			"  await expect(page.locator('#location')).toHaveText('42.6977, 23.3219');",
+			"});"
+		]
+	},
+	"bench": {
+		"file": "tests/4-parallel/benchmark.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: A parallel benchmark: 8 independent tests that each wait ~1 s on the server.",
+			"//",
+			"// Compare the total time of the same 8 tests:",
+			"//   npx playwright test -c lectures/06-scaling benchmark --workers=1   ~8 s (one after another)",
+			"//   npx playwright test -c lectures/06-scaling benchmark --workers=4   ~2 s (four at a time)",
+			"//",
+			"// This works inside ONE file only because the config sets `fullyParallel: true`.",
+			"// Without it, every test in a file runs in the same worker, in order.",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"const REPORTS = 8;",
+			"const SERVER_DELAY_MS = 1_000;",
+			"",
+			"for (let report = 1; report <= REPORTS; report++) {",
+			"  test(`slow report ${report} of ${REPORTS}`, async ({ request }, testInfo) => {",
+			"    const response = await request.get('/api/slow', { params: { ms: SERVER_DELAY_MS } });",
+			"    expect(response.status()).toBe(200);",
+			"    expect(await response.json()).toEqual({ waitedMs: SERVER_DELAY_MS });",
+			"",
+			"    // Shows which worker process ran the test.",
+			"    console.log(`report ${report} ran in worker ${testInfo.workerIndex}`);",
+			"  });",
+			"}"
+		]
+	},
+	"serial": {
+		"file": "tests/4-parallel/serial-mode.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Serial mode, for the rare case where tests in a group depend on each other.",
+			"//",
+			"// `mode: 'serial'` runs the group in ONE worker, in order. If a test fails, the remaining",
+			"// tests in the group are skipped, and on retry the whole group starts again from the top.",
+			"//",
+			"// Prefer independent tests (see 2-hooks/user-profile.spec.ts): they can run in parallel and",
+			"// fail one at a time. Use serial mode only when one long flow really must be split into steps.",
+			"import { randomUUID } from 'node:crypto';",
+			"import { test, expect } from '@playwright/test';",
+			"",
+			"test.describe('User lifecycle (serial)', () => {",
+			"  test.describe.configure({ mode: 'serial' });",
+			"",
+			"  // Shared between the tests below. This only works because they run in order, in one worker.",
+			"  let userId: number;",
+			"",
+			"  test('1. create a user', async ({ request }) => {",
+			"    const res = await request.post('/api/users', {",
+			"      data: { name: 'Serial User', email: `serial-${randomUUID()}@test.com` },",
+			"    });",
+			"    expect(res.status()).toBe(201);",
+			"    userId = (await res.json()).id;",
+			"  });",
+			"",
+			"  test('2. read the same user', async ({ request }) => {",
+			"    const res = await request.get(`/api/users/${userId}`);",
+			"    expect(res.status()).toBe(200);",
+			"    expect(await res.json()).toMatchObject({ id: userId, name: 'Serial User' });",
+			"  });",
+			"",
+			"  test('3. delete the user', async ({ request }) => {",
+			"    expect((await request.delete(`/api/users/${userId}`)).status()).toBe(204);",
+			"    expect((await request.get(`/api/users/${userId}`)).status()).toBe(404);",
+			"  });",
+			"});"
+		]
+	},
+	"readmeShard": {
+		"file": "README.md",
+		"start": 218,
+		"lines": [
+			"### Sharding",
+			"",
+			"Sharding splits the suite between machines. Every shard runs a different part of the tests:",
+			"",
+			"```bash",
+			"npx playwright test -c lectures/06-scaling --shard=1/4",
+			"npx playwright test -c lectures/06-scaling --shard=2/4",
+			"npx playwright test -c lectures/06-scaling --shard=3/4",
+			"npx playwright test -c lectures/06-scaling --shard=4/4",
+			"```",
+			"",
+			"On CI each command runs in its own job. To get **one** HTML report, every shard uses the `blob`",
+			"reporter and a final job merges them:",
+			"",
+			"```yaml",
+			"# .github/workflows/playwright.yml (example only, not enabled in this repository)",
+			"jobs:",
+			"  test:",
+			"    strategy:",
+			"      fail-fast: false",
+			"      matrix:",
+			"        shard: [1/4, 2/4, 3/4, 4/4]",
+			"    runs-on: ubuntu-latest",
+			"    steps:",
+			"      - uses: actions/checkout@v4",
+			"      - uses: actions/setup-node@v4",
+			"        with: { node-version: 22 }",
+			"      - run: npm ci",
+			"      - run: npx playwright install --with-deps",
+			"      - run: npx playwright test -c lectures/06-scaling --shard=${{ matrix.shard }} --reporter=blob",
+			"      - uses: actions/upload-artifact@v4",
+			"        with:",
+			"          name: blob-report-${{ strategy.job-index }}",
+			"          path: blob-report",
+			"  # A \"merge\" job downloads every blob-report-* artifact, then runs:",
+			"  #   npx playwright merge-reports --reporter=html ./all-blob-reports"
+		]
+	}
+};
+
+// ===================================================================================
+// 3. VALUES shown in the side panel
+// ===================================================================================
+const SCOPES = {
+	"rows": {
+		"kind": "data",
+		"title": "loginCases",
+		"note": "test-data/logins.ts",
+		"label": "3 rows",
+		"vars": [
+			[
+				"[0]",
+				"{ role: 'Admin', username: 'admin', expectedBanner: 'Admin Dashboard' }"
+			],
+			[
+				"[1]",
+				"{ role: 'Editor', username: 'editor', expectedBanner: 'Content Studio' }"
+			],
+			[
+				"[2]",
+				"{ role: 'Viewer', username: 'viewer', expectedBanner: 'Welcome, Viewer' }"
+			]
+		]
+	},
+	"registered": {
+		"kind": "loop",
+		"title": "tests Playwright collected",
+		"note": "nothing has run yet",
+		"label": "titles",
+		"vars": [
+			[
+				"test 1",
+				"login succeeds for role: Admin"
+			],
+			[
+				"test 2",
+				"login succeeds for role: Editor"
+			],
+			[
+				"test 3",
+				"login succeeds for role: Viewer"
+			],
+			[
+				"+ 3 more",
+				"login fails: wrong password · unknown user · empty fields"
+			]
+		]
+	},
+	"tcAdmin": {
+		"kind": "loop",
+		"title": "tc in test 1",
+		"note": "the row this test was made from",
+		"label": "values",
+		"vars": [
+			[
+				"tc.role",
+				"'Admin'"
+			],
+			[
+				"tc.username",
+				"'admin'"
+			],
+			[
+				"tc.password",
+				"'admin123'"
+			],
+			[
+				"tc.expectedBanner",
+				"'Admin Dashboard'"
+			]
+		]
+	},
+	"results": {
+		"kind": "file",
+		"title": "report",
+		"note": "same body, 3 rows",
+		"label": "results",
+		"vars": [
+			[
+				"✓",
+				"login succeeds for role: Admin"
+			],
+			[
+				"✓",
+				"login succeeds for role: Editor"
+			],
+			[
+				"✓",
+				"login succeeds for role: Viewer"
+			]
+		]
+	},
+	"failed": {
+		"kind": "error",
+		"title": "report",
+		"note": "if the Editor banner were renamed",
+		"label": "results",
+		"vars": [
+			[
+				"✓ passed",
+				"login succeeds for role: Admin"
+			],
+			[
+				"✗ failed",
+				"login succeeds for role: Editor → expected 'Content Studio'"
+			],
+			[
+				"✓ passed",
+				"login succeeds for role: Viewer"
+			]
+		]
+	},
+	"negRows": {
+		"kind": "data",
+		"title": "invalidLogins",
+		"note": "test-data/logins.ts",
+		"label": "rows → tests",
+		"vars": [
+			[
+				"wrong password",
+				"admin / 'wrong-password'"
+			],
+			[
+				"unknown user",
+				"nobody / 'admin123'"
+			],
+			[
+				"empty fields",
+				"'' / ''"
+			],
+			[
+				"every test expects",
+				"alert: 'Invalid username or password'"
+			]
+		]
+	},
+	"emails": {
+		"kind": "data",
+		"title": "invalidEmails",
+		"note": "test-data/emails.ts · used by 2 specs",
+		"label": "one row",
+		"vars": [
+			[
+				"input",
+				"'plainaddress'"
+			],
+			[
+				"error",
+				"'Missing @ symbol'"
+			],
+			[
+				"UI spec",
+				"types it into the form, expects the alert"
+			],
+			[
+				"API spec",
+				"POST /api/register → 400 { error: 'Missing @ symbol' }"
+			]
+		]
+	},
+	"order": {
+		"kind": "hook",
+		"title": "console output",
+		"note": "--workers=1",
+		"label": "in order",
+		"vars": [
+			[
+				"1",
+				"[worker 0] beforeAll"
+			],
+			[
+				"2",
+				"[worker 0]   beforeEach -> test 1"
+			],
+			[
+				"3",
+				"[worker 0]     test 1"
+			],
+			[
+				"4",
+				"[worker 0]   afterEach  -> test 1 (passed)"
+			],
+			[
+				"5",
+				"… the same for test 2 and test 3"
+			],
+			[
+				"6",
+				"[worker 0] afterAll"
+			]
+		]
+	},
+	"vars0": {
+		"kind": "hook",
+		"title": "describe variables",
+		"note": "test 1 · in beforeEach",
+		"label": "values",
+		"vars": [
+			[
+				"email",
+				"'user-3f2c…@test.com' (new UUID)"
+			],
+			[
+				"userId",
+				"undefined (not created yet)"
+			]
+		]
+	},
+	"vars1": {
+		"kind": "hook",
+		"title": "describe variables",
+		"note": "test 1 · in beforeEach",
+		"label": "values",
+		"vars": [
+			[
+				"email",
+				"'user-3f2c…@test.com'"
+			],
+			[
+				"userId",
+				"7  ← from the 201 response"
+			]
+		]
+	},
+	"created": {
+		"kind": "ok",
+		"title": "POST /api/users",
+		"note": "response",
+		"label": "what came back",
+		"vars": [
+			[
+				"status()",
+				"201 Created"
+			],
+			[
+				"json()",
+				"{ id: 7, name: 'Temp User', email: 'user-3f2c…@test.com' }"
+			]
+		]
+	},
+	"vars2": {
+		"kind": "hook",
+		"title": "describe variables",
+		"note": "test 1 · after afterEach",
+		"label": "values",
+		"vars": [
+			[
+				"email",
+				"'user-3f2c…@test.com'"
+			],
+			[
+				"userId",
+				"undefined  ← user 7 is deleted"
+			]
+		]
+	},
+	"vars3": {
+		"kind": "hook",
+		"title": "describe variables",
+		"note": "test 2 · in beforeEach",
+		"label": "values",
+		"vars": [
+			[
+				"email",
+				"'user-91ab…@test.com'  ← a new one"
+			],
+			[
+				"userId",
+				"8  ← a new user"
+			]
+		]
+	},
+	"failHook": {
+		"kind": "error",
+		"title": "test 2 fails",
+		"note": "e.g. the heading changed",
+		"label": "what still happens",
+		"vars": [
+			[
+				"test body",
+				"stops at the failing expect"
+			],
+			[
+				"afterEach",
+				"runs anyway: DELETE /api/users/8 → 204"
+			],
+			[
+				"testInfo.status",
+				"'failed' (the hook can read it)"
+			],
+			[
+				"next test",
+				"starts clean, with its own user"
+			]
+		]
+	},
+	"vars404": {
+		"kind": "hook",
+		"title": "test 3",
+		"note": "deletes its own user",
+		"label": "responses",
+		"vars": [
+			[
+				"in the test",
+				"DELETE /api/users/9 → 204"
+			],
+			[
+				"in afterEach",
+				"DELETE /api/users/9 → 404"
+			],
+			[
+				"expect([204, 404])",
+				"passes: \"already gone\" is fine"
+			]
+		]
+	},
+	"projects": {
+		"kind": "config",
+		"title": "projects",
+		"note": "playwright.config.ts",
+		"label": "which specs",
+		"vars": [
+			[
+				"api",
+				"*.api.spec.ts · no browser"
+			],
+			[
+				"Desktop Chrome / Firefox / Safari",
+				"every UI spec"
+			],
+			[
+				"Mobile Chrome / Mobile Safari",
+				"every UI spec, on a phone"
+			],
+			[
+				"Sofia Mobile User",
+				"*.sofia.spec.ts only"
+			]
+		]
+	},
+	"routing": {
+		"kind": "config",
+		"title": "file name → projects",
+		"note": "testMatch / testIgnore",
+		"label": "examples",
+		"vars": [
+			[
+				"benchmark.api.spec.ts",
+				"api"
+			],
+			[
+				"location.sofia.spec.ts",
+				"Sofia Mobile User"
+			],
+			[
+				"responsive-menu.spec.ts",
+				"5 browser projects"
+			],
+			[
+				"why",
+				"an API test gives the same result in every browser"
+			]
+		]
+	},
+	"pixel": {
+		"kind": "config",
+		"title": "devices['Pixel 7']",
+		"note": "just an object of options",
+		"label": "what it sets",
+		"vars": [
+			[
+				"viewport",
+				"{ width: 412, height: 839 }"
+			],
+			[
+				"deviceScaleFactor",
+				"2.625"
+			],
+			[
+				"isMobile",
+				"true"
+			],
+			[
+				"hasTouch",
+				"true"
+			],
+			[
+				"userAgent",
+				"'Mozilla/5.0 (Linux; Android 14; Pixel 7) …'"
+			],
+			[
+				"defaultBrowserType",
+				"'chromium'"
+			]
+		]
+	},
+	"desktopRun": {
+		"kind": "builtin",
+		"title": "project: Desktop Chrome",
+		"note": "responsive-menu.spec.ts",
+		"label": "results",
+		"vars": [
+			[
+				"isMobile",
+				"false"
+			],
+			[
+				"desktop shows the navigation links",
+				"✓ runs"
+			],
+			[
+				"mobile hides the links…",
+				"↷ skipped: Mobile layout only"
+			]
+		]
+	},
+	"mobileRun": {
+		"kind": "builtin",
+		"title": "project: Mobile Chrome (Pixel 7)",
+		"note": "the same file",
+		"label": "results",
+		"vars": [
+			[
+				"isMobile",
+				"true"
+			],
+			[
+				"desktop shows the navigation links",
+				"↷ skipped: Desktop layout only"
+			],
+			[
+				"mobile hides the links…",
+				"✓ runs: tap Menu → links visible"
+			]
+		]
+	},
+	"viewports": {
+		"kind": "builtin",
+		"title": "device-info.spec.ts",
+		"note": "expected values come from the project",
+		"label": "per project",
+		"vars": [
+			[
+				"Desktop Chrome",
+				"'1280 x 720' · touch 'no'"
+			],
+			[
+				"Mobile Chrome",
+				"'412 x 839' · touch 'yes'"
+			],
+			[
+				"Mobile Safari",
+				"'390 x 664' · touch 'yes'"
+			]
+		]
+	},
+	"sofia": {
+		"kind": "config",
+		"title": "Sofia Mobile User",
+		"note": "Pixel 7 + 4 settings",
+		"label": "the page sees",
+		"vars": [
+			[
+				"navigator.language",
+				"'bg-BG'"
+			],
+			[
+				"time zone",
+				"'Europe/Sofia'"
+			],
+			[
+				"geolocation",
+				"42.6977, 23.3219"
+			],
+			[
+				"permission prompt",
+				"none: geolocation is already granted"
+			]
+		]
+	},
+	"bench": {
+		"kind": "test",
+		"title": "benchmark.api.spec.ts",
+		"note": "8 generated tests",
+		"label": "each test",
+		"vars": [
+			[
+				"request",
+				"GET /api/slow?ms=1000"
+			],
+			[
+				"server",
+				"waits 1 s, then 200 { waitedMs: 1000 }"
+			],
+			[
+				"depends on others?",
+				"no: fully independent"
+			]
+		]
+	},
+	"w1": {
+		"kind": "runner",
+		"title": "--workers=1",
+		"note": "one process",
+		"label": "timeline",
+		"vars": [
+			[
+				"worker 0",
+				"report 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8"
+			],
+			[
+				"total",
+				"≈ 8 s"
+			]
+		]
+	},
+	"w4": {
+		"kind": "runner",
+		"title": "--workers=4",
+		"note": "fullyParallel: true",
+		"label": "timeline",
+		"vars": [
+			[
+				"worker 0",
+				"report 1 → 5"
+			],
+			[
+				"worker 1",
+				"report 2 → 6"
+			],
+			[
+				"worker 2",
+				"report 3 → 7"
+			],
+			[
+				"worker 3",
+				"report 4 → 8"
+			],
+			[
+				"total",
+				"≈ 2 s"
+			]
+		]
+	},
+	"isolation": {
+		"kind": "runner",
+		"title": "what each test gets",
+		"note": "why parallel is safe",
+		"label": "rules",
+		"vars": [
+			[
+				"process",
+				"each worker is its own Node.js process"
+			],
+			[
+				"browser context",
+				"new for every test: own cookies and storage"
+			],
+			[
+				"module variables",
+				"one copy per worker, never shared"
+			],
+			[
+				"test data",
+				"unique per test: randomUUID()"
+			]
+		]
+	},
+	"serial": {
+		"kind": "runner",
+		"title": "mode: 'serial'",
+		"note": "User lifecycle",
+		"label": "behaviour",
+		"vars": [
+			[
+				"where",
+				"one worker, in file order"
+			],
+			[
+				"shared state",
+				"let userId: created in 1, read in 2 and 3"
+			],
+			[
+				"if 2 fails",
+				"3 is skipped"
+			],
+			[
+				"on retry",
+				"the whole group runs again from 1"
+			]
+		]
+	},
+	"shards": {
+		"kind": "shard",
+		"title": "--shard=1/2 and --shard=2/2",
+		"note": "two machines",
+		"label": "split",
+		"vars": [
+			[
+				"machine 1",
+				"about half of the tests"
+			],
+			[
+				"machine 2",
+				"the other half"
+			],
+			[
+				"together",
+				"every test exactly once"
+			],
+			[
+				"each machine",
+				"can still use several workers"
+			]
+		]
+	},
+	"merge": {
+		"kind": "file",
+		"title": "one report from many shards",
+		"note": "CI",
+		"label": "steps",
+		"vars": [
+			[
+				"each shard",
+				"--reporter=blob → blob-report/"
+			],
+			[
+				"upload",
+				"one artifact per shard"
+			],
+			[
+				"merge job",
+				"npx playwright merge-reports --reporter=html"
+			],
+			[
+				"result",
+				"one HTML report with all tests"
+			]
+		]
+	}
+};
+
+// ===================================================================================
+// 4. FLOWS
+//    Node states: idle | unused | running | used | busy | alive | finished | error | done
+//    Edge animations: [edgeId, kind, reverse?]. A reversed edge is the answer coming back.
+// ===================================================================================
+const PHASES = {
+	"start": [
+		"start",
+		"#94a3b8"
+	],
+	"collect": [
+		"collect tests",
+		"#f472b6"
+	],
+	"data": [
+		"test data",
+		"#2dd4bf"
+	],
+	"hook": [
+		"hook",
+		"#e879f9"
+	],
+	"http": [
+		"HTTP request",
+		"#7dd3fc"
+	],
+	"browser": [
+		"browser",
+		"#60a5fa"
+	],
+	"device": [
+		"device / project",
+		"#fbbf24"
+	],
+	"assert": [
+		"assert",
+		"#facc15"
+	],
+	"fail": [
+		"failure",
+		"#f87171"
+	],
+	"teardown": [
+		"teardown",
+		"#a78bfa"
+	],
+	"parallel": [
+		"parallel",
+		"#34d399"
+	],
+	"save": [
+		"report",
+		"#fdba74"
+	],
+	"done": [
+		"done",
+		"#22c55e"
+	]
+};
+
+const FLOWS = [
+	{
+		"id": "data",
+		"name": "Flow 1 · Data-driven tests",
+		"hint": "login-roles.spec.ts · logins.ts · emails.ts",
+		"edges": [
+			"config>server",
+			"spec>data",
+			"data>loop",
+			"spec>loop",
+			"loop>report",
+			"spec>page",
+			"page>browser",
+			"browser>server",
+			"spec>request",
+			"request>server"
+		],
+		"steps": [
+			{
+				"phase": "start",
+				"title": "You run npm run test:scaling",
+				"text": "The script runs <code>playwright test -c lectures/06-scaling<\/code>. <code>webServer<\/code> starts the app on port 3002 (exactly like Lecture 5). Then Playwright <b>loads every spec file<\/b> to find out which tests exist. This is called <b>collecting<\/b>: no test runs yet.",
+				"set": {
+					"config": "running",
+					"server": "running"
+				},
+				"status": {
+					"server": "starting…"
+				},
+				"edges": [
+					[
+						"config>server",
+						"creates"
+					]
+				],
+				"code": [
+					"pkg",
+					[
+						15
+					]
+				],
+				"mem": []
+			},
+			{
+				"phase": "data",
+				"title": "The spec imports an array of rows",
+				"text": "<code>loginCases<\/code> is a plain array with one object per role. The <code>LoginCase<\/code> interface describes a row, so a missing field or a typo is a <b>compile error<\/b>, not a confusing test failure. The data lives outside the spec: adding a role is a one-line change here.",
+				"set": {
+					"config": "finished",
+					"server": "alive",
+					"spec": "used",
+					"data": "used"
+				},
+				"edges": [
+					[
+						"spec>data",
+						"call"
+					]
+				],
+				"code": [
+					"logins",
+					[
+						14,
+						15,
+						16
+					]
+				],
+				"mem": [
+					"rows"
+				]
+			},
+			{
+				"phase": "collect",
+				"title": "The loop calls test() once per row",
+				"text": "The <code>for…of<\/code> loop runs <b>while Playwright collects<\/b>. <code>test(title, body)<\/code> does <b>not<\/b> run the body: it <b>registers<\/b> a test. 3 rows → 3 calls → 3 tests. The body is written once and remembers its own <code>tc<\/code>.",
+				"set": {
+					"spec": "used",
+					"data": "used",
+					"loop": "running",
+					"report": "alive"
+				},
+				"edges": [
+					[
+						"data>loop",
+						"arg"
+					],
+					[
+						"spec>loop",
+						"call"
+					],
+					[
+						"loop>report",
+						"creates"
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						9,
+						12
+					]
+				],
+				"mem": [
+					"rows",
+					"registered"
+				],
+				"hl": [
+					"registered.test 1",
+					"registered.test 2",
+					"registered.test 3"
+				]
+			},
+			{
+				"phase": "collect",
+				"title": "Every title is unique",
+				"text": "Playwright refuses two tests with the same title in one <code>describe<\/code> (\"duplicate test title\"). Putting <code>${tc.role}<\/code> in the title fixes that <b>and<\/b> tells you in the report <b>which row<\/b> failed.",
+				"set": {
+					"loop": "used",
+					"report": "alive"
+				},
+				"edges": [
+					[
+						"loop>report",
+						"creates"
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						10,
+						11,
+						12
+					]
+				],
+				"mem": [
+					"registered"
+				]
+			},
+			{
+				"phase": "browser",
+				"title": "Test 1 runs with the Admin row",
+				"text": "Now the tests run. Test 1 gets a fresh <code>page<\/code> and executes the shared body with <code>tc<\/code> = the Admin row: it fills <code>admin<\/code> / <code>admin123<\/code> and clicks <b>Sign in<\/b>. The page posts to <code>/api/login<\/code>.",
+				"set": {
+					"loop": "alive",
+					"page": "used",
+					"browser": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"server": "POST /api/login → 200"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					],
+					[
+						"browser>server",
+						"request"
+					],
+					[
+						"browser>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						13,
+						14,
+						15,
+						16
+					]
+				],
+				"mem": [
+					"tcAdmin"
+				],
+				"hl": [
+					"tcAdmin.tc.username",
+					"tcAdmin.tc.password"
+				]
+			},
+			{
+				"phase": "assert",
+				"title": "The expected value comes from the row too",
+				"text": "The banner to check is also data: <code>tc.expectedBanner<\/code>. So the <b>steps<\/b> and the <b>check<\/b> are shared, only the <b>values<\/b> differ. That is the whole idea of data-driven testing.",
+				"set": {
+					"page": "used",
+					"browser": "busy",
+					"server": "alive"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						18
+					]
+				],
+				"mem": [
+					"tcAdmin"
+				],
+				"hl": [
+					"tcAdmin.tc.expectedBanner"
+				]
+			},
+			{
+				"phase": "browser",
+				"title": "Rows 2 and 3: the same body, their own values",
+				"text": "Each generated test is a normal, independent test. With <code>fullyParallel: true<\/code> they can even run in <b>different workers at the same time<\/b>. In the report you see 3 separate lines.",
+				"set": {
+					"page": "used",
+					"browser": "busy",
+					"server": "busy",
+					"report": "used"
+				},
+				"status": {
+					"server": "POST /api/login × 2"
+				},
+				"edges": [
+					[
+						"page>browser",
+						"browser"
+					],
+					[
+						"browser>server",
+						"request"
+					],
+					[
+						"browser>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						9,
+						18
+					]
+				],
+				"mem": [
+					"results"
+				]
+			},
+			{
+				"phase": "fail",
+				"title": "A broken row fails only its own test",
+				"text": "Imagine the editor's banner changed to \"Content Hub\". Only <b>\"login succeeds for role: Editor\"<\/b> fails; Admin and Viewer still pass. With one big test that loops inside, the first failure would hide the other rows.",
+				"set": {
+					"page": "error",
+					"report": "used"
+				},
+				"edges": [
+					[
+						"loop>report",
+						"error"
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						18
+					]
+				],
+				"err": [
+					18
+				],
+				"mem": [
+					"failed"
+				]
+			},
+			{
+				"phase": "data",
+				"title": "Negative cases: a second loop, a second dataset",
+				"text": "<code>invalidLogins<\/code> holds the \"should fail\" rows. Each has a <code>scenario<\/code> for the title. Every generated test expects the same alert. Negative and edge cases are where data-driven tests pay off most.",
+				"set": {
+					"page": "alive",
+					"data": "used",
+					"loop": "used"
+				},
+				"edges": [
+					[
+						"data>loop",
+						"arg"
+					],
+					[
+						"spec>loop",
+						"call"
+					]
+				],
+				"code": [
+					"loginSpec",
+					[
+						24,
+						31
+					]
+				],
+				"mem": [
+					"negRows"
+				]
+			},
+			{
+				"phase": "data",
+				"title": "One dataset, two layers: UI and API",
+				"text": "<code>emails.ts<\/code> is imported by <b>two<\/b> specs. The UI spec types each email into the form; the API spec sends the same rows to <code>POST /api/register<\/code> with <code>request<\/code> and expects <b>400<\/b> with the same message. One change to the data updates both.",
+				"set": {
+					"data": "used",
+					"loop": "alive",
+					"request": "used",
+					"server": "busy"
+				},
+				"status": {
+					"server": "POST /api/register → 400"
+				},
+				"edges": [
+					[
+						"spec>data",
+						"call"
+					],
+					[
+						"spec>request",
+						"call"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"error",
+						true
+					]
+				],
+				"code": [
+					"regApi",
+					[
+						6,
+						9,
+						11,
+						13
+					]
+				],
+				"mem": [
+					"emails"
+				]
+			},
+			{
+				"phase": "done",
+				"title": "Add a row → get a test",
+				"text": "<b>The pattern:<\/b> data in <code>test-data/<\/code>, one loop, one body, the row's value in the title. To test one more role or one more invalid email you change <b>only the data file<\/b>. Try it: add <code>user@@example.com<\/code> to <code>emails.ts<\/code>.",
+				"set": {
+					"spec": "done",
+					"data": "finished",
+					"loop": "finished",
+					"report": "finished",
+					"page": "finished",
+					"request": "finished",
+					"browser": "finished",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"logins",
+					[
+						13
+					]
+				],
+				"mem": [
+					"results"
+				]
+			}
+		]
+	},
+	{
+		"id": "hooks",
+		"name": "Flow 2 · Hooks: setup and cleanup",
+		"hint": "user-profile.spec.ts · hook-order.api.spec.ts",
+		"edges": [
+			"spec>hooks",
+			"hooks>request",
+			"request>server",
+			"spec>page",
+			"page>browser",
+			"browser>server",
+			"spec>request"
+		],
+		"steps": [
+			{
+				"phase": "start",
+				"title": "The order of the four hooks",
+				"text": "<code>hook-order.api.spec.ts<\/code> only prints. Run it with <code>--workers=1<\/code>: <code>beforeAll<\/code> once, then <b>beforeEach → test → afterEach<\/b> for every test, then <code>afterAll<\/code> once. With 3 workers you would see 3 × <code>beforeAll<\/code>: it runs once <b>per worker<\/b>, not once per run.",
+				"set": {
+					"config": "finished",
+					"server": "alive",
+					"spec": "used",
+					"hooks": "used"
+				},
+				"edges": [
+					[
+						"spec>hooks",
+						"call"
+					]
+				],
+				"code": [
+					"hookOrder",
+					[
+						20,
+						24,
+						28,
+						33
+					]
+				],
+				"mem": [
+					"order"
+				]
+			},
+			{
+				"phase": "hook",
+				"title": "beforeEach: a unique email for this test",
+				"text": "Before <b>test 1<\/b>, <code>beforeEach<\/code> runs. It makes a new email with <code>randomUUID()<\/code>. Not <code>Date.now()<\/code>: two parallel workers can start in the same millisecond and get the same \"unique\" value.",
+				"set": {
+					"hooks": "running"
+				},
+				"edges": [
+					[
+						"spec>hooks",
+						"call"
+					]
+				],
+				"code": [
+					"profile",
+					[
+						16,
+						18
+					]
+				],
+				"mem": [
+					"vars0"
+				],
+				"hl": [
+					"vars0.email"
+				]
+			},
+			{
+				"phase": "http",
+				"title": "beforeEach: create the user through the API",
+				"text": "<code>beforeEach<\/code> asks for the <code>request<\/code> fixture and creates the user with <code>POST /api/users<\/code>. That takes milliseconds. The id from the <b>201<\/b> response goes into <code>userId<\/code>, so the test and <code>afterEach<\/code> can use it.",
+				"set": {
+					"hooks": "running",
+					"request": "used",
+					"server": "busy"
+				},
+				"status": {
+					"server": "POST /api/users → 201"
+				},
+				"edges": [
+					[
+						"hooks>request",
+						"needs"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"profile",
+					[
+						21,
+						22,
+						23
+					]
+				],
+				"mem": [
+					"vars1",
+					"created"
+				],
+				"hl": [
+					"vars1.userId"
+				]
+			},
+			{
+				"phase": "browser",
+				"title": "beforeEach: open the profile page",
+				"text": "Still in <code>beforeEach<\/code>: the page opens <code>/users/7<\/code>. Every test in this <code>describe<\/code> now <b>starts on a fresh profile page<\/b> and contains only what it checks.",
+				"set": {
+					"hooks": "used",
+					"request": "alive",
+					"page": "used",
+					"browser": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"server": "GET /users/7"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					],
+					[
+						"browser>server",
+						"request"
+					],
+					[
+						"browser>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"profile",
+					[
+						26
+					]
+				],
+				"mem": [
+					"vars1"
+				]
+			},
+			{
+				"phase": "assert",
+				"title": "Test 1: one line, one check",
+				"text": "Because the setup lives in the hook, the test itself is one assertion: the heading shows the seeded name. Short tests are easy to read and easy to fix.",
+				"set": {
+					"hooks": "alive",
+					"page": "used",
+					"browser": "busy",
+					"server": "alive"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					]
+				],
+				"code": [
+					"profile",
+					[
+						39,
+						21
+					]
+				],
+				"mem": [
+					"vars1"
+				]
+			},
+			{
+				"phase": "teardown",
+				"title": "afterEach: delete the user",
+				"text": "After the test, <code>afterEach<\/code> deletes user 7 (<b>204<\/b>) and resets <code>userId<\/code>. Nothing is left behind for the next test or the next run.",
+				"set": {
+					"hooks": "used",
+					"request": "used",
+					"server": "busy",
+					"page": "alive"
+				},
+				"status": {
+					"server": "DELETE /api/users/7 → 204"
+				},
+				"edges": [
+					[
+						"hooks>request",
+						"needs"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"profile",
+					[
+						30,
+						32,
+						35
+					]
+				],
+				"mem": [
+					"vars2"
+				],
+				"hl": [
+					"vars2.userId"
+				]
+			},
+			{
+				"phase": "hook",
+				"title": "Test 2: beforeEach runs again",
+				"text": "Before test 2 the hook runs <b>again<\/b>: a new email, a new user (id 8). Tests never share a user, so they can run in any order or in parallel.",
+				"set": {
+					"hooks": "running",
+					"request": "used",
+					"server": "busy"
+				},
+				"status": {
+					"server": "POST /api/users → 201"
+				},
+				"edges": [
+					[
+						"spec>hooks",
+						"call"
+					],
+					[
+						"hooks>request",
+						"needs"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"profile",
+					[
+						16,
+						18,
+						21
+					]
+				],
+				"mem": [
+					"vars3"
+				],
+				"hl": [
+					"vars3.email",
+					"vars3.userId"
+				]
+			},
+			{
+				"phase": "fail",
+				"title": "If a test fails, afterEach still runs",
+				"text": "Say test 2 fails. Its body stops at the failing <code>expect<\/code>, but <code>afterEach<\/code> <b>still<\/b> runs and deletes user 8. That is why cleanup belongs in a hook, not at the end of the test body. <code>testInfo.status<\/code> tells the hook how the test ended.",
+				"set": {
+					"page": "error",
+					"hooks": "used",
+					"request": "used",
+					"server": "busy"
+				},
+				"status": {
+					"server": "DELETE /api/users/8 → 204"
+				},
+				"edges": [
+					[
+						"hooks>request",
+						"needs"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"hookOrder",
+					[
+						29,
+						29
+					]
+				],
+				"mem": [
+					"failHook"
+				]
+			},
+			{
+				"phase": "teardown",
+				"title": "Test 3 deletes the user itself: 404 is fine",
+				"text": "Test 3 is <i>about<\/i> deleting, so it deletes user 9 itself. Then <code>afterEach<\/code> tries again and gets <b>404<\/b>. The hook accepts <code>[204, 404]<\/code>, so \"already gone\" does not break cleanup.",
+				"set": {
+					"page": "alive",
+					"hooks": "used",
+					"request": "used",
+					"server": "busy"
+				},
+				"status": {
+					"server": "DELETE /api/users/9 → 404"
+				},
+				"edges": [
+					[
+						"spec>request",
+						"call"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"error",
+						true
+					]
+				],
+				"code": [
+					"profile",
+					[
+						48,
+						34
+					]
+				],
+				"mem": [
+					"vars404"
+				]
+			},
+			{
+				"phase": "done",
+				"title": "Setup before, cleanup after, every time",
+				"text": "<b>The pattern:<\/b> <code>beforeEach<\/code> prepares fresh data (through the API) and opens the page; <code>afterEach<\/code> removes it, even after a failure. <code>beforeAll<\/code>/<code>afterAll<\/code> run once per worker and cannot use <code>page<\/code> or <code>request<\/code>.",
+				"set": {
+					"spec": "done",
+					"hooks": "finished",
+					"request": "finished",
+					"page": "finished",
+					"browser": "finished",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"profile",
+					[
+						16,
+						30
+					]
+				],
+				"mem": [
+					"order"
+				]
+			}
+		]
+	},
+	{
+		"id": "devices",
+		"name": "Flow 3 · Projects and devices",
+		"hint": "playwright.config.ts · 3-devices/*",
+		"edges": [
+			"config>project",
+			"project>browser",
+			"spec>page",
+			"page>browser",
+			"browser>server",
+			"config>server"
+		],
+		"steps": [
+			{
+				"phase": "start",
+				"title": "One config, seven projects",
+				"text": "A <b>project<\/b> is \"run these specs with these settings\". The config has 7: one for API specs, 3 desktop engines, 2 phones and one phone with Sofia settings. Run one with <code>--project=\"Mobile Safari\"<\/code>.",
+				"set": {
+					"config": "finished",
+					"server": "alive",
+					"project": "used"
+				},
+				"edges": [
+					[
+						"config>project",
+						"creates"
+					]
+				],
+				"code": [
+					"config",
+					[
+						63,
+						66,
+						67,
+						68,
+						71,
+						72,
+						76
+					]
+				],
+				"mem": [
+					"projects"
+				]
+			},
+			{
+				"phase": "collect",
+				"title": "The file name decides the projects",
+				"text": "Two regular expressions sort the specs. <code>*.api.spec.ts<\/code> goes only to <code>api<\/code>: an API call gives the same answer in every browser, so running it 5 times would only waste time. <code>browserSpecs<\/code> tells the 5 browser projects to ignore those files.",
+				"set": {
+					"project": "used"
+				},
+				"edges": [
+					[
+						"config>project",
+						"creates"
+					]
+				],
+				"code": [
+					"config",
+					[
+						18,
+						19,
+						22,
+						63
+					]
+				],
+				"mem": [
+					"routing"
+				]
+			},
+			{
+				"phase": "device",
+				"title": "devices['Pixel 7'] is a bundle of options",
+				"text": "There is no phone. <code>devices['Pixel 7']<\/code> is an object with a viewport, a pixel ratio, <code>isMobile<\/code>, <code>hasTouch<\/code>, a user agent and the engine. <code>...<\/code> copies it into the project's <code>use<\/code>, and Playwright creates the browser context with these settings.",
+				"set": {
+					"project": "used",
+					"browser": "running"
+				},
+				"edges": [
+					[
+						"project>browser",
+						"arg"
+					]
+				],
+				"code": [
+					"config",
+					[
+						59,
+						60,
+						71
+					]
+				],
+				"mem": [
+					"pixel"
+				]
+			},
+			{
+				"phase": "browser",
+				"title": "Desktop Chrome: the mobile test skips itself",
+				"text": "<code>responsive-menu.spec.ts<\/code> runs in every browser project. On desktop, <code>isMobile<\/code> is <code>false<\/code>: the desktop test checks the visible links, and the mobile test calls <code>test.skip(true)<\/code> and is reported as skipped.",
+				"set": {
+					"project": "alive",
+					"browser": "busy",
+					"page": "used",
+					"server": "busy"
+				},
+				"status": {
+					"browser": "1280 x 720",
+					"server": "GET /"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					],
+					[
+						"browser>server",
+						"request"
+					],
+					[
+						"browser>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"menu",
+					[
+						14,
+						17
+					]
+				],
+				"mem": [
+					"desktopRun"
+				]
+			},
+			{
+				"phase": "browser",
+				"title": "Pixel 7: the same file, a phone layout",
+				"text": "In <b>Mobile Chrome<\/b> the same file runs again. Now the desktop test skips, and the mobile test finds the links hidden, <b>taps<\/b> the Menu button (<code>tap()<\/code> needs <code>hasTouch<\/code>) and checks the links appear.",
+				"set": {
+					"project": "alive",
+					"browser": "busy",
+					"page": "used",
+					"server": "alive"
+				},
+				"status": {
+					"browser": "412 x 839 · touch"
+				},
+				"edges": [
+					[
+						"project>browser",
+						"arg"
+					],
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					]
+				],
+				"code": [
+					"menu",
+					[
+						22,
+						29,
+						30
+					]
+				],
+				"mem": [
+					"mobileRun"
+				]
+			},
+			{
+				"phase": "assert",
+				"title": "One test, correct on every device",
+				"text": "<code>device-info.spec.ts<\/code> does not hardcode sizes. It asks the page for <code>viewportSize()<\/code> and gets <code>hasTouch<\/code> from the project, then checks the page shows the same. The expected values change with the project; the test code does not.",
+				"set": {
+					"browser": "busy",
+					"page": "used"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					]
+				],
+				"code": [
+					"deviceInfo",
+					[
+						11,
+						13,
+						14
+					]
+				],
+				"mem": [
+					"viewports"
+				]
+			},
+			{
+				"phase": "device",
+				"title": "Sofia Mobile User: locale, time zone, location",
+				"text": "The last project starts from a Pixel 7 and adds <code>locale<\/code>, <code>timezoneId<\/code>, <code>geolocation<\/code> and a granted <code>permission<\/code>. The browser now behaves like a phone in Sofia, without any code in the test.",
+				"set": {
+					"project": "used",
+					"browser": "running"
+				},
+				"edges": [
+					[
+						"config>project",
+						"creates"
+					],
+					[
+						"project>browser",
+						"arg"
+					]
+				],
+				"code": [
+					"config",
+					[
+						80,
+						81,
+						82,
+						83
+					]
+				],
+				"mem": [
+					"sofia"
+				]
+			},
+			{
+				"phase": "assert",
+				"title": "The test only checks the result",
+				"text": "<code>location.sofia.spec.ts<\/code> contains nothing about Sofia. It opens <code>/device<\/code> and checks what the page sees. Tapping <b>Show my location<\/b> works without a prompt because the project already granted the permission.",
+				"set": {
+					"project": "alive",
+					"browser": "busy",
+					"page": "used",
+					"server": "alive"
+				},
+				"edges": [
+					[
+						"spec>page",
+						"call"
+					],
+					[
+						"page>browser",
+						"browser"
+					]
+				],
+				"code": [
+					"sofia",
+					[
+						10,
+						11,
+						15
+					]
+				],
+				"mem": [
+					"sofia"
+				]
+			},
+			{
+				"phase": "done",
+				"title": "Same tests, many browsers",
+				"text": "<b>The pattern:<\/b> write the test once, put the browser and device in <b>projects<\/b>, and let <code>isMobile<\/code> / <code>test.skip<\/code> handle the few differences. Note: \"Safari\" projects run <b>WebKit<\/b>, and emulation is very close to a phone, but not a real phone. <code>--list<\/code> shows every test × project.",
+				"set": {
+					"spec": "done",
+					"project": "finished",
+					"browser": "finished",
+					"page": "finished",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"config",
+					[
+						61
+					]
+				],
+				"mem": [
+					"projects"
+				]
+			}
+		]
+	},
+	{
+		"id": "parallel",
+		"name": "Flow 4 · Workers and shards",
+		"hint": "benchmark.api.spec.ts · serial mode · --shard",
+		"edges": [
+			"spec>worker",
+			"worker>server",
+			"spec>shard",
+			"shard>report",
+			"config>server"
+		],
+		"steps": [
+			{
+				"phase": "start",
+				"title": "8 independent tests, 1 second each",
+				"text": "The loop generates 8 tests. Each asks <code>/api/slow<\/code> to wait 1 second on the server. They share nothing, so their order does not matter: perfect for parallel runs.",
+				"set": {
+					"config": "finished",
+					"server": "alive",
+					"spec": "used"
+				},
+				"edges": [],
+				"code": [
+					"bench",
+					[
+						11,
+						14,
+						16
+					]
+				],
+				"mem": [
+					"bench"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "--workers=1: one after another",
+				"text": "One worker process runs the 8 tests one by one. Each waits 1 s, so the run takes about <b>8 seconds<\/b>.",
+				"set": {
+					"worker": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"worker": "1 worker",
+					"server": "GET /api/slow (1 at a time)"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"bench",
+					[
+						4
+					]
+				],
+				"mem": [
+					"w1"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "fullyParallel: split even ONE file",
+				"text": "By default Playwright gives a whole <b>file<\/b> to one worker. <code>fullyParallel: true<\/code> lets the tests <b>inside<\/b> one file go to different workers. <code>workers<\/code> is fixed on CI; locally <code>undefined<\/code> means half of your CPU cores.",
+				"set": {
+					"worker": "running"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					]
+				],
+				"code": [
+					"config",
+					[
+						34,
+						36
+					]
+				],
+				"mem": [
+					"w4"
+				]
+			},
+			{
+				"phase": "http",
+				"title": "--workers=4: four requests at the same time",
+				"text": "Four workers each take a test and call the server <b>at the same time<\/b>. 8 tests ÷ 4 workers = 2 rounds of 1 s, so about <b>2 seconds<\/b>. Same tests, 4× faster, nothing changed in the test code.",
+				"set": {
+					"worker": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"worker": "4 workers",
+					"server": "4 × GET /api/slow"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"bench",
+					[
+						5,
+						21
+					]
+				],
+				"mem": [
+					"w4"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "Why parallel tests do not collide",
+				"text": "Every worker is its own process; every test gets a new browser context; module variables are one copy per worker. The one thing <b>you<\/b> must do is use <b>unique data<\/b> per test, e.g. <code>randomUUID()<\/code> in an email.",
+				"set": {
+					"worker": "alive",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"profile",
+					[
+						17
+					]
+				],
+				"mem": [
+					"isolation"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "Serial mode: the exception",
+				"text": "Sometimes steps really depend on each other (create → read → delete). <code>mode: 'serial'<\/code> runs the group in one worker, in order, and <b>skips the rest after a failure<\/b>. Use it rarely: independent tests are faster and fail one at a time.",
+				"set": {
+					"worker": "used"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					]
+				],
+				"code": [
+					"serial",
+					[
+						3,
+						15
+					]
+				],
+				"mem": [
+					"serial"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "Shards: split the run between machines",
+				"text": "Workers are limited by one machine's CPU. <code>--shard=1/2<\/code> and <code>--shard=2/2<\/code> run on <b>two<\/b> machines (two CI jobs), each with its own half of the tests, and each can still use several workers.",
+				"set": {
+					"worker": "alive",
+					"shard": "busy"
+				},
+				"edges": [
+					[
+						"spec>shard",
+						"call"
+					]
+				],
+				"code": [
+					"readmeShard",
+					[
+						223,
+						224
+					]
+				],
+				"mem": [
+					"shards"
+				]
+			},
+			{
+				"phase": "save",
+				"title": "Merge the shard reports into one",
+				"text": "Each shard writes a <code>blob<\/code> report. A final CI job downloads them all and runs <code>merge-reports<\/code>, so you get <b>one<\/b> HTML report with every test, as if it ran on one machine.",
+				"set": {
+					"shard": "used",
+					"report": "running"
+				},
+				"edges": [
+					[
+						"shard>report",
+						"creates"
+					]
+				],
+				"code": [
+					"readmeShard",
+					[
+						247,
+						253
+					]
+				],
+				"mem": [
+					"merge"
+				]
+			},
+			{
+				"phase": "done",
+				"title": "Faster without changing a test",
+				"text": "<b>The pattern:<\/b> independent tests + <code>fullyParallel<\/code> + workers on one machine, shards across machines. Try it: run the benchmark with 1, 2 and 4 workers, then turn <code>fullyParallel<\/code> off and see it get slow again.",
+				"set": {
+					"spec": "done",
+					"worker": "finished",
+					"shard": "finished",
+					"report": "finished",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"config",
+					[
+						34
+					]
+				],
+				"mem": [
+					"w4"
+				]
+			}
+		]
+	}
+];
+
+const STATUS = {
+	idle: '', unused: 'not used', running: 'setting up…', used: 'in use', busy: 'working', alive: 'ready',
+	finished: '✓ done', error: 'error', done: '✓ passed',
+};
+
+
+// ===================================================================================
+// 5. RENDERING
+// ===================================================================================
+const $ = (id) => document.getElementById(id);
+const svgNS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => {
+	const node = document.createElementNS(svgNS, tag);
+	for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+	if (parent) parent.appendChild(node);
+	return node;
+};
+const escapeHtml = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const nodeH = (n) => n.h ?? H;
+
+// Left-to-right curve. Tall nodes (spec, server) connect at the other node's height.
+function edgePath(fromId, toId) {
+	const a = NODES[fromId], b = NODES[toId];
+	const x1 = a.x + a.w / 2, x2 = b.x - b.w / 2 - 4;
+	const y1 = fromId === 'spec' ? b.y : a.y;
+	const y2 = toId === 'server' ? a.y : b.y;
+	const mx = (x1 + x2) / 2;
+	return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+}
+
+const EDGE_D = {};
+function drawGraph() {
+	for (const [from, to, kind, d] of EDGES) {
+		const id = `${from}>${to}`;
+		// An optional 4th value is a custom SVG path, for edges that don't run left to right.
+		EDGE_D[id] = d ?? edgePath(from, to);
+		el('path', { d: EDGE_D[id], class: `edge ${kind}`, id: `e-${id}`, 'marker-end': 'url(#arrow)' }, $('edges'));
+	}
+	for (const [id, n] of Object.entries(NODES)) {
+		const h = nodeH(n);
+		const g = el('g', { class: `node k-${n.kind} s-idle`, id: `n-${id}`, transform: `translate(${n.x},${n.y})` }, $('nodes'));
+		el('rect', { x: -n.w / 2, y: -h / 2, width: n.w, height: h, rx: 12 }, g);
+		if (n.badge) el('text', { class: 'badge', y: -h / 2 - 6 }, g).textContent = n.badge;
+		const ty = n.h ? -8 : -4;
+		el('text', { class: 'title', y: ty }, g).textContent = n.label;
+		el('text', { class: 'sub', y: ty + 17 }, g).textContent = n.sub;
+		el('text', { class: 'status', y: h / 2 + 15 }, g);
+	}
+}
+
+function highlight(line) {
+	const re = /(\/\/.*$)|('(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")|\b(await|async|const|let|export|import|from|new|return|function|class|constructor|private|readonly|this|for|of|type|test|expect)\b/g;
+	let out = '', last = 0, m;
+	while ((m = re.exec(line))) {
+		out += escapeHtml(line.slice(last, m.index));
+		const cls = m[1] ? 'tok-c' : m[2] ? 'tok-s' : 'tok-k';
+		out += `<span class="${cls}">${escapeHtml(m[0])}</span>`;
+		last = re.lastIndex;
+	}
+	return out + escapeHtml(line.slice(last));
+}
+
+function renderCode([key, hl], err = []) {
+	const snip = CODE[key];
+	const rows = snip.numbered ?? snip.lines.map((t, i) => [snip.start + i, t]);
+	const parts = snip.file.split('/');
+	$('file').innerHTML = parts.length > 1
+		? `${escapeHtml(parts.slice(0, -1).join('/'))}/<b>${escapeHtml(parts.at(-1))}</b>` : `<b>${escapeHtml(snip.file)}</b>`;
+	$('code').innerHTML = rows.map(([n, t]) =>
+		`<span class="l${hl.includes(n) ? ' hl' : ''}${err.includes(n) ? ' err' : ''}"><span class="n">${n}</span>${highlight(t)}</span>`).join('');
+	// Scroll inside the code box only; scrollIntoView would also scroll the whole page.
+	const first = $('code').querySelector('.hl, .err');
+	if (first) $('code').scrollTop = Math.max(0, first.offsetTop - 40);
+}
+
+function renderMemory(mem, hl, prevMem) {
+	if (!mem.length) { $('memory').innerHTML = `<span class="empty">${MEMORY_EMPTY}</span>`; return; }
+	$('memory').innerHTML = mem.map((id) => {
+		const s = SCOPES[id];
+		const on = (name) => (hl.includes(`${id}.${name}`) ? ' hl' : '');
+		const vars = s.vars.map(([name, desc]) =>
+			`<span class="v${on(name)}">${name}</span><span class="d${on(name)}${s.override?.includes(name) ? ' ovr' : ''}">${escapeHtml(desc)}</span>`).join('');
+		const pub = s.returns
+			? `<div class="pub">${s.pubLabel ?? 'public (returned):'} ${s.returns.map((r) => `<span class="pill${on(r)}">${r}</span>`).join('')}</div>` : '';
+		const label = s.label ?? 'fields';
+		return `<div class="scope k-${s.kind}${prevMem.includes(id) ? ' kept' : ''}"><div class="scope-h">${escapeHtml(s.title)}<small>${s.note} · ${label}</small></div><div class="vars">${vars}</div>${pub}</div>`;
+	}).join('');
+}
+
+// ===================================================================================
+// 6. STATE MACHINE: replay steps 0..i so "back" and jumping always produce the right state
+// ===================================================================================
+let flow = FLOWS[0], index = 0, playing = false, timer = null, prevMem = [];
+const speed = () => Number($('speed').value);
+
+function stateAt(i) {
+	const nodes = Object.fromEntries(Object.keys(NODES).map((k) => [k, 'idle']));
+	let mem = [];
+	for (let s = 0; s <= i; s++) {
+		for (const k in nodes) {
+			if (nodes[k] === 'running') nodes[k] = FINISHING.includes(NODES[k].kind) ? 'finished' : 'alive';
+			if ((nodes[k] === 'used' || nodes[k] === 'busy') && k !== 'spec') nodes[k] = 'alive';
+		}
+		Object.assign(nodes, flow.steps[s].set);
+		if (flow.steps[s].mem) mem = flow.steps[s].mem;
+	}
+	return { nodes, mem };
+}
+
+let animToken = 0;
+function animateEdges(specs) {
+	const g = $('anims');
+	g.innerHTML = '';
+	const token = ++animToken;
+	const dur = 900 / speed();
+	specs.forEach(([edgeId, kind, reverse = false, temp = false], i) => {
+		const path = el('path', { d: temp ? TEMP[edgeId] : EDGE_D[edgeId], class: `anim ${kind}` }, g);
+		const len = path.getTotalLength();
+		path.style.strokeDasharray = `${len} ${len}`;
+		path.style.strokeDashoffset = len;
+		path.style.opacity = 0;
+		const dot = el('circle', { r: 6, class: `dot anim ${kind}`, fill: 'currentColor', opacity: 0 }, g);
+		const start = performance.now() + i * dur * 0.55;
+		const tick = (now) => {
+			if (token !== animToken) return;
+			const t = Math.min(1, Math.max(0, (now - start) / dur));
+			if (now >= start) {
+				const eased = 1 - Math.pow(1 - t, 3);
+				path.style.opacity = 1;
+				path.style.strokeDashoffset = len * (1 - eased);
+				const p = path.getPointAtLength(reverse ? len * (1 - eased) : len * eased);
+				dot.setAttribute('opacity', t < 1 ? 1 : 0);
+				dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+			}
+			if (t < 1) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	return specs.length ? dur * (1 + 0.55 * (specs.length - 1)) : 0;
+}
+
+function render() {
+	const step = flow.steps[index];
+	const { nodes, mem } = stateAt(index);
+
+	for (const [id, state] of Object.entries(nodes)) {
+		const g = $(`n-${id}`);
+		g.setAttribute('class', `node k-${NODES[id].kind} s-${state}`);
+		g.querySelector('.status').textContent = step.status?.[id] ?? STATUS[state] ?? '';
+	}
+	for (const [from, to] of EDGES) {
+		const id = `${from}>${to}`;
+		$(`e-${id}`).classList.toggle('in-flow', flow.edges.includes(id));
+	}
+
+	const [phaseName, phaseColor] = PHASES[step.phase];
+	$('now').innerHTML = `<h2>What happens now</h2><span class="phase" style="background:${phaseColor}">${phaseName}</span>
+		<div class="text"><h3>${index + 1}. ${step.title}</h3><p>${step.text}</p></div>`;
+	renderCode(step.code, step.err);
+	renderMemory(mem, step.hl ?? [], prevMem);
+	prevMem = mem;
+
+	$('counter').textContent = `${index + 1} / ${flow.steps.length}`;
+	[...$('progress').children].forEach((d, i) => d.className = i < index ? 'past' : i === index ? 'current' : '');
+	[...$('timeline').children].forEach((li, i) => li.className = i < index ? 'past' : i === index ? 'current' : '');
+	const li = $('timeline').children[index];
+	$('timeline').scrollTop = Math.max(0, li.offsetTop - $('timeline').clientHeight / 2);
+
+	return animateEdges(step.edges);
+}
+
+function buildFlowUi() {
+	$('progress').innerHTML = flow.steps.map((s) => `<div style="background:${PHASES[s.phase][1]}" title="${PHASES[s.phase][0]}"></div>`).join('');
+	[...$('progress').children].forEach((d, i) => d.onclick = () => go(i));
+	$('timeline').innerHTML = flow.steps.map((s, i) =>
+		`<li><span class="num">${i + 1}</span><span class="pd" style="background:${PHASES[s.phase][1]}"></span><span>${escapeHtml(s.title)}</span></li>`).join('');
+	[...$('timeline').children].forEach((li, i) => li.onclick = () => go(i));
+	document.querySelectorAll('.flow-btn').forEach((b) => b.classList.toggle('active', b.dataset.id === flow.id));
+}
+
+function selectFlow(i) { stop(); flow = FLOWS[i]; index = 0; prevMem = []; buildFlowUi(); render(); }
+function go(i) { stop(); index = Math.max(0, Math.min(flow.steps.length - 1, i)); render(); }
+
+function schedule(animTime) {
+	clearTimeout(timer);
+	if (!playing) return;
+	timer = setTimeout(() => {
+		if (index >= flow.steps.length - 1) return stop();
+		index++;
+		schedule(render());
+	}, Math.max(animTime + 900 / speed(), 2800 / speed()));
+}
+function play() {
+	if (index >= flow.steps.length - 1) { index = 0; prevMem = []; }
+	playing = true; $('play').textContent = '⏸ Pause';
+	schedule(render());
+}
+function stop() { playing = false; clearTimeout(timer); $('play').textContent = '▶ Play'; }
+
+// ===================================================================================
+// 7. WIRING
+// ===================================================================================
+$('flows').innerHTML = FLOWS.map((f, i) => `<button class="flow-btn" data-id="${f.id}" data-i="${i}">${f.name}<small>${f.hint}</small></button>`).join('');
+document.querySelectorAll('.flow-btn').forEach((b) => b.onclick = () => selectFlow(Number(b.dataset.i)));
+$('play').onclick = () => (playing ? stop() : play());
+$('next').onclick = () => go(index + 1);
+$('prev').onclick = () => go(index - 1);
+$('reset').onclick = () => { prevMem = []; go(0); };
+document.addEventListener('keydown', (e) => {
+	if (e.target.tagName === 'SELECT') return;
+	// Let Space/Enter toggle the focused intro panel instead of starting the animation.
+	if (e.target.tagName === 'SUMMARY' && (e.key === ' ' || e.key === 'Enter')) return;
+	if (e.key === 'i' || e.key === 'I') { $('intro').open = !$('intro').open; return; }
+	if (e.key === 'ArrowRight') go(index + 1);
+	else if (e.key === 'ArrowLeft') go(index - 1);
+	else if (e.key === 'Home') { prevMem = []; go(0); }
+	else if (e.key === ' ') { e.preventDefault(); playing ? stop() : play(); }
+	else if (/^[1-9]$/.test(e.key) && Number(e.key) <= FLOWS.length) selectFlow(Number(e.key) - 1);
+});
+
+drawGraph();
+selectFlow(0);
+</script>
+</body>
+</html>

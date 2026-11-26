@@ -160,3 +160,4 @@ vite.config.ts.timestamp-*
 /playwright/.cache/
 /playwright/.auth/
 /lectures/05-api-testing/.auth/
+/lectures/07-final-project/.auth/

@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- DEVELOPMENT: User profile page (/users/:id), seeded and cleaned up by the hooks tests. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Scaling Lab - User profile</title>
+	<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+	<header class="topbar"></header>
+	<main>
+		<section>
+			<h1 id="name">Loading…</h1>
+			<dl id="details" hidden>
+				<dt>Email</dt><dd id="email"></dd>
+				<dt>User ID</dt><dd id="user-id"></dd>
+			</dl>
+		</section>
+	</main>
+	<script src="/header.js"></script>
+	<script>
+		async function loadProfile() {
+			const id = location.pathname.split('/').pop();
+			const response = await fetch(`/api/users/${id}`);
+			if (!response.ok) {
+				document.getElementById('name').textContent = 'User not found';
+				return;
+			}
+			const user = await response.json();
+			document.getElementById('name').textContent = user.name;
+			document.getElementById('email').textContent = user.email;
+			document.getElementById('user-id').textContent = String(user.id);
+			document.getElementById('details').hidden = false;
+		}
+		loadProfile();
+	</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+[
+	{ "username": "alice", "role": "admin", "permissions": ["read", "write", "publish", "manage-users"] },
+	{ "username": "editor", "role": "editor", "permissions": ["read", "write", "publish"] },
+	{ "username": "bob", "role": "member", "permissions": ["read", "write"] },
+	{ "username": "viewer", "role": "viewer", "permissions": ["read"] }
+]

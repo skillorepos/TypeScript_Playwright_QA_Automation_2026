@@ -2,9 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "lectures",
-  // Lecture 5 needs its local API server, so it has its own config:
-  // npx playwright test -c lectures/05-api-testing   (or: npm run test:api)
-  testIgnore: ["05-api-testing/**"],
+  // Lectures 5, 6 and the final project need their local servers, so they have their own configs:
+  // npm run test:api   /   npm run test:scaling   /   npm run test:final
+  testIgnore: ["05-api-testing/**", "06-scaling/**", "07-final-project/**"],
   timeout: 30_000,
   // On CI, fail the run if a test.only was committed by mistake.
   forbidOnly: !!process.env.CI,

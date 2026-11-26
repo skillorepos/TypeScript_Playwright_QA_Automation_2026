@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- DEVELOPMENT: Shows what the browser reports about itself, used by the device emulation tests. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Scaling Lab - Device</title>
+	<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+	<header class="topbar"></header>
+	<main>
+		<section>
+			<h1>About this device</h1>
+			<dl aria-label="Device details">
+				<dt>Viewport</dt><dd id="viewport"></dd>
+				<dt>Touch</dt><dd id="touch"></dd>
+				<dt>Language</dt><dd id="language"></dd>
+				<dt>Time zone</dt><dd id="timezone"></dd>
+				<dt>Location</dt><dd id="location">Unknown</dd>
+			</dl>
+			<button class="primary" type="button" id="locate">Show my location</button>
+		</section>
+	</main>
+	<script src="/header.js"></script>
+	<script>
+		const show = (id, text) => (document.getElementById(id).textContent = text);
+
+		show('viewport', `${window.innerWidth} x ${window.innerHeight}`);
+		// WebKit's touch emulation adds touch events but keeps maxTouchPoints at 0, so check both.
+		show('touch', 'ontouchstart' in window || navigator.maxTouchPoints > 0 ? 'yes' : 'no');
+		show('language', navigator.language);
+		show('timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+		document.getElementById('locate').addEventListener('click', () => {
+			show('location', 'Locating…');
+			navigator.geolocation.getCurrentPosition(
+				({ coords }) => show('location', `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`),
+				() => show('location', 'Permission denied'),
+			);
+		});
+	</script>
+</body>
+</html>

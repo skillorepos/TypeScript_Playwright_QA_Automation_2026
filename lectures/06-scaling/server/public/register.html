@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- DEVELOPMENT: Registration page whose email rules are covered by parameterized negative tests. -->
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Scaling Lab - Register</title>
+	<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+	<header class="topbar"></header>
+	<main>
+		<section>
+			<h1>Create an account</h1>
+			<form id="register-form" novalidate>
+				<label>Email <input name="email" type="email" autocomplete="email" /></label>
+				<button class="primary" type="submit">Create Account</button>
+				<p role="alert" id="error"></p>
+				<p role="status" id="success"></p>
+			</form>
+		</section>
+	</main>
+	<script src="/header.js"></script>
+	<script>
+		document.getElementById('register-form').addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const error = document.getElementById('error');
+			const success = document.getElementById('success');
+			error.textContent = '';
+			success.textContent = '';
+
+			// The server owns the validation rules, so the UI and API can never disagree.
+			const response = await fetch('/api/register', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ email: event.target.email.value }),
+			});
+			const result = await response.json();
+			if (response.ok) success.textContent = `Account created for ${result.email}`;
+			else error.textContent = result.error;
+		});
+	</script>
+</body>
+</html>

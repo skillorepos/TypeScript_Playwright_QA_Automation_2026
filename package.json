@@ -11,6 +11,10 @@
     "test:firefox": "playwright test --project=firefox",
     "test:workshop": "playwright test lectures/04-workshop",
     "test:api": "playwright test -c lectures/05-api-testing",
-    "start:api": "node lectures/05-api-testing/server/server.mjs"
+    "start:api": "node lectures/05-api-testing/server/server.mjs",
+    "test:scaling": "playwright test -c lectures/06-scaling",
+    "start:scaling": "node lectures/06-scaling/server/server.mjs",
+    "start:final": "node lectures/07-final-project/app/server.mjs",
+    "test:final": "playwright test -c lectures/07-final-project"
   }
 }
