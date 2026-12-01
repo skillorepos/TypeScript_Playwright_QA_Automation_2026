@@ -13,13 +13,13 @@ const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 
 // The file name decides which projects run a spec (test discovery: testMatch / testIgnore).
 //   *.api.spec.ts     -> 'api' project only. No browser is launched for them.
-//   *.sofia.spec.ts   -> 'Sofia Mobile User' project only.
+//   *.sofia.spec.ts   -> 'Mobile Regional Emulation' only, regardless of where you run the tests.
 //   any other spec    -> every desktop and mobile browser project.
 const API_SPECS = /\.api\.spec\.ts$/;
-const SOFIA_SPECS = /\.sofia\.spec\.ts$/;
-// Shared by the 5 browser projects below: "run every spec EXCEPT the api and sofia ones".
+const REGIONAL_SPECS = /\.sofia\.spec\.ts$/;
+// Shared by the 5 browser projects below: "run every spec EXCEPT the API and regional emulation specs".
 // `...browserSpecs` copies this setting into each project, so it is written only once.
-const browserSpecs = { testIgnore: [API_SPECS, SOFIA_SPECS] };
+const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS] };
 
 export default defineConfig({
 	testDir: './tests',
@@ -31,11 +31,15 @@ export default defineConfig({
 	forbidOnly: !!process.env.CI,
 
 	// Parallelism: run the tests INSIDE each file in parallel too, not only the files.
+	// A single group can opt out with test.describe.configure({ mode: 'default' | 'serial' }).
 	fullyParallel: true,
-	// Fixed on CI for stable timings. Locally `undefined` means half of the CPU cores.
+	// How many worker processes run tests at the same time. Accepts a number (4) or a share of
+	// the CPU cores ('50%'). `undefined` = half of the cores. The CLI wins: --workers=1.
+	// Fixed on CI for stable timings.
 	workers: process.env.CI ? 2 : undefined,
 
-	reporter: [['html', { outputFolder: '../../playwright-report', open: 'never' }], ['list']],
+	// html: the report to open with `npx playwright show-report`; list: one line per test in the terminal.
+	reporter: [['html', { outputFolder: '../../playwright-report', open: 'never', title: 'Lecture 6: Scaling Lab' }], ['list']],
 	outputDir: '../../test-results',
 
 	// Shared options for every project. A project can override any of them.
@@ -71,10 +75,11 @@ export default defineConfig({
 		{ name: 'Mobile Chrome', use: { ...devices['Pixel 7'] }, ...browserSpecs },
 		{ name: 'Mobile Safari', use: { ...devices['iPhone 14'] }, ...browserSpecs },
 
-		// A device plus a custom locale, time zone, location and permission.
+		// A Pixel 7 with sample regional settings. Playwright gives the browser context
+		// this locale, time zone and geolocation instead of using the runner's settings or location.
 		{
-			name: 'Sofia Mobile User',
-			testMatch: SOFIA_SPECS,
+			name: 'Mobile Regional Emulation',
+			testMatch: REGIONAL_SPECS,
 			use: {
 				...devices['Pixel 7'],
 				locale: 'bg-BG',

@@ -1,7 +1,10 @@
 // TESTING: The SAME email dataset as the UI spec, checked directly against the API.
 //
-// `.api.spec.ts` -> runs only in the 'api' project (see playwright.config.ts), so these
-// tests run once instead of once per browser and device.
+// Run from the repo root: npm run test:scaling:registration-api
+// Setup: The api project gives each test a fresh request context pointed at the app's baseURL.
+//   No browser or setup hooks are needed; the input comes from test-data/emails.ts.
+// Runs: Each test posts one email to /api/register and checks the status and JSON body:
+//   400 with a validation message for invalid emails, or 201 with the accepted email.
 import { test, expect } from '@playwright/test';
 import { invalidEmails, validEmails } from '../../test-data/emails';
 

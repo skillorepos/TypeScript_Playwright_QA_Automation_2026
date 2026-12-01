@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- TESTING: Animated walkthrough of the Lecture 6 ideas: data-driven tests, hooks, projects/devices, parallel runs and shards. -->
+<!-- TESTING: Animated walkthrough of the Lecture 6 ideas: data-driven tests, hooks, projects/devices, workers, describe modes and shards. -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -230,7 +230,7 @@
 		<li><b>1.</b> A <code>for…of</code> loop + <code>test()</code> = <b>one test per data row</b></li>
 		<li><b>2.</b> <b>Hooks</b> prepare and clean up around <b>every</b> test</li>
 		<li><b>3.</b> A <b>project</b> runs the same tests with other settings (browser, device)</li>
-		<li><b>4.</b> <b>Workers</b> run tests at the same time, <b>shards</b> split them between machines</li>
+		<li><b>4.</b> A <b>worker</b> is a process that runs one test at a time; <b>shards</b> split the suite between machines</li>
 	</ul>
 </header>
 
@@ -273,7 +273,7 @@
 			</table>
 		</div>
 
-		<div class="intro-card">
+		<div class="intro-card wide">
 			<h3>4. A project = the same tests, other settings</h3>
 			<p>Every project runs the matching spec files again, with its own <code>use</code> options.</p>
 <pre>{ name: <span class="s">'Mobile Safari'</span>,
@@ -283,19 +283,75 @@
 			<p>The test code does not change. Only the browser it runs in changes.</p>
 		</div>
 
-		<div class="intro-card">
-			<h3>5. Workers vs shards</h3>
+		<div class="intro-card wide">
+			<h3>5. Workers: who creates them, and how many?</h3>
+			<p>You <b>never create workers yourself</b>. Playwright starts them automatically for every run. You only <b>may</b> say how many; if you do not, Playwright decides.</p>
+<pre><span class="c">// playwright.config.ts (this lecture)</span>
+<span class="k">workers</span>: process.env.CI ? <span class="u">2</span> : <span class="u">undefined</span>,
+<span class="c">//          on CI: exactly 2      locally: Playwright decides = half of the CPU cores</span></pre>
+			<table>
+				<tr><th>You write…</th><th>Playwright uses…</th><th>Example on a 12-core Mac</th></tr>
+				<tr><td>nothing / <code>workers: undefined</code></td><td>half of the CPU cores <b>(automatic)</b></td><td>6 workers</td></tr>
+				<tr><td><code>workers: 4</code></td><td>exactly 4</td><td>4 workers</td></tr>
+				<tr><td><code>workers: '50%'</code></td><td>a share of the CPU cores</td><td>6 workers</td></tr>
+				<tr><td><code>--workers=1</code> (or <code>-j 1</code>) on the CLI</td><td>the CLI <b>wins</b> over the config</td><td>1 worker: one test after another</td></tr>
+			</table>
+			<p>Then Playwright prints the result as the first line of every run: <code>Running 8 tests using 6 workers</code>. It never starts more workers than there are tests: <code>--workers=20</code> with 8 tests → <code>using 8 workers</code>.</p>
+		</div>
+
+		<div class="intro-card wide">
+			<h3>6. A worker = one Node.js process. What does it keep?</h3>
+			<p>A worker is a <b>separate program</b> (its own process id, its own memory). It runs <b>one test at a time</b>, then asks the runner for the next one. Its memory has three layers:</p>
+<pre><span class="c">npx playwright test  →  runner ─┬─ worker 0 (pid 53447) ── test 1 → test 3 → test 5</span>
+<span class="c">                                └─ worker 1 (pid 53448) ── test 2 → test 4 → test 6</span></pre>
+			<table>
+				<tr><th>Layer</th><th>What is in it</th><th>Created</th><th>What it means for you</th></tr>
+				<tr><td><b>1. Kept by the worker</b><br>(reused by all its tests)</td><td>module variables of the spec file (<code>let count = 0</code>), worker fixtures (<code>{ scope: 'worker' }</code>), the built-in <code>browser</code>, <code>beforeAll</code> / <code>afterAll</code></td><td><b>once per worker</b>, when it first needs them</td><td>fast: the browser is launched once, not for every test. But a value set by test 1 is still there for test 3 in the <b>same</b> worker</td></tr>
+				<tr><td><b>2. New for every test</b><br>(thrown away after it)</td><td>test fixtures: <code>page</code>, <code>context</code> (cookies, storage), <code>request</code>; <code>beforeEach</code> / <code>afterEach</code></td><td><b>before every test</b></td><td>a test never sees another test's login, cookies or open page, even in the same worker</td></tr>
+				<tr><td><b>3. Never shared</b><br>between workers</td><td>everything above: each worker loads the spec file itself and has its <b>own copy</b></td><td>-</td><td>worker 0 cannot read worker 1's variables. The only common thing is <b>outside</b> Playwright: the server and its data → use unique data (<code>randomUUID()</code>)</td></tr>
+			</table>
+			<p><b>Real output</b> of <code>worker-memory.api.spec.ts</code> with <code>--workers=2</code>: the module variable counts <b>per worker</b>, and the worker fixture is set up <b>once</b> per worker:</p>
+<pre><span class="c">[worker 0] worker fixture: set up ONCE (pid 53447)</span>
+<span class="c">[worker 1] worker fixture: set up ONCE (pid 53448)</span>
+memory check 1 -> workerIndex <span class="u">0</span> · pid 53447 · test <span class="u">#1</span> in this worker
+memory check 2 -> workerIndex <span class="u">1</span> · pid 53448 · test <span class="u">#1</span> in this worker   <span class="c">← its own counter</span>
+memory check 3 -> workerIndex <span class="u">0</span> · pid 53447 · test <span class="u">#2</span> in this worker   <span class="c">← worker 0 remembers</span></pre>
+			<p><b>After a failed test</b> the worker is thrown away with all of layer 1, and a fresh one starts: new <code>testInfo.workerIndex</code> and pid, same <code>testInfo.parallelIndex</code> (the slot, <code>0</code> to <code>workers − 1</code>), empty memory, so worker fixtures and <code>beforeAll</code> run again.</p>
+		</div>
+
+		<div class="intro-card wide">
+			<h3>7. Workers vs shards: one machine or many?</h3>
+			<p>Think of a supermarket. <b>Workers</b> are the cash registers in <b>one</b> shop. <b>Shards</b> are <b>more shops</b>, each with its own registers, each serving a different part of the queue.</p>
+<pre><span class="c">WORKERS: 1 machine, the suite shared between its processes</span>
+<span class="k">npx playwright test</span> --workers=6          <span class="c">→ all 149 tests, 6 at a time</span>
+
+<span class="c">SHARDS: N machines (CI jobs), each runs ITS part of the suite, with its own workers</span>
+<span class="k">npx playwright test</span> --shard=<span class="u">1/2</span>          <span class="c">→ machine 1: 75 tests</span>
+<span class="k">npx playwright test</span> --shard=<span class="u">2/2</span>          <span class="c">→ machine 2: 74 tests   (75 + 74 = 149, no test twice)</span></pre>
 			<table>
 				<tr><th></th><th>Workers</th><th>Shards</th></tr>
-				<tr><td>What</td><td>processes on <b>one</b> machine</td><td>parts of the suite on <b>many</b> machines</td></tr>
-				<tr><td>How</td><td><code>--workers=4</code>, <code>fullyParallel</code></td><td><code>--shard=1/2</code>, <code>--shard=2/2</code></td></tr>
-				<tr><td>Limit</td><td>CPU cores of the machine</td><td>how many CI jobs you pay for</td></tr>
+				<tr><td>Where</td><td>processes on <b>one</b> machine</td><td><b>separate</b> machines (usually CI jobs)</td></tr>
+				<tr><td>Who sets it up</td><td>Playwright, <b>automatically</b> (you may set the count)</td><td><b>you</b>: one command per machine, <code>--shard=x/N</code></td></tr>
+				<tr><td>Default</td><td>half of the CPU cores</td><td>off: one machine runs everything</td></tr>
+				<tr><td>Limit</td><td>the CPU and memory of that machine</td><td>how many CI machines you run</td></tr>
+				<tr><td>Report</td><td>one HTML report</td><td>one report per shard → <code>merge-reports</code> into one</td></tr>
 			</table>
-			<p>Both need <b>independent tests</b>: no shared data, no fixed order.</p>
+			<p>They <b>combine</b>: 2 shards × 4 workers = up to 8 tests at the same time. Use shards only when one machine is not enough. Both need <b>independent tests</b>. Try it locally: <code>--shard=1/2 --list</code>.</p>
+		</div>
+
+		<div class="intro-card wide">
+			<h3>8. <code>test.describe.configure({ mode })</code>: three modes</h3>
+			<table>
+				<tr><th>mode</th><th>Where the tests run</th><th>After a failed test</th><th>On retry</th></tr>
+				<tr><td><code>'parallel'</code></td><td>any free worker, at the same time</td><td>the others still run</td><td>only the failed test</td></tr>
+				<tr><td><code>'default'</code></td><td>one worker, in file order</td><td>the others still run</td><td>only the failed test</td></tr>
+				<tr><td><code>'serial'</code></td><td>one worker, in file order</td><td>the rest is <b>skipped</b></td><td>the <b>whole</b> group again</td></tr>
+			</table>
+			<p><code>fullyParallel: false</code> (Playwright's default): use <code>'parallel'</code> to switch parallel <b>on</b> for a group. <code>fullyParallel: true</code> (this lecture): use <code>'default'</code> or <code>'serial'</code> to switch it <b>off</b>.</p>
 		</div>
 
 		<div class="intro-card wide no">
-			<h3>6. Watch out for</h3>
+			<h3>9. Watch out for</h3>
 			<ul>
 				<li><b>Duplicate titles.</b> Put the row's value in the title: <code>`login as ${tc.role}`</code>. It also tells you which row failed.</li>
 				<li><b>Shared data.</b> Two parallel tests that use the same user or the same email will break each other. Create unique data (<code>randomUUID()</code>) per test.</li>
@@ -375,7 +431,7 @@
 
 <footer>
 	Files: <code>playwright.config.ts</code>, <code>test-data/logins.ts</code>, <code>test-data/emails.ts</code>, <code>tests/1-data-driven/*</code>, <code>tests/2-hooks/*</code>, <code>tests/3-devices/*</code>, <code>tests/4-parallel/*</code>, <code>README.md</code>.
-	Keyboard: <code>←</code> <code>→</code> step, <code>Space</code> play/pause, <code>1</code> <code>2</code> <code>3</code> <code>4</code> pick a flow, <code>I</code> show/hide the basics panel.
+	Keyboard: <code>←</code> <code>→</code> step, <code>Space</code> play/pause, <code>1</code> <code>2</code> <code>3</code> <code>4</code> <code>5</code> pick a flow, <code>I</code> show/hide the basics panel.
 	<nav>More: <a href="README.md">Lecture 6 README</a> · <a href="../05-api-testing/api-flow.html">Lecture 5: API test walkthrough</a> · <a href="../07-final-project/booknest-flow.html">Final project: BookNest walkthrough</a></nav>
 </footer>
 
@@ -641,13 +697,13 @@ const CODE = {
 			"",
 			"// The file name decides which projects run a spec (test discovery: testMatch / testIgnore).",
 			"//   *.api.spec.ts     -> 'api' project only. No browser is launched for them.",
-			"//   *.sofia.spec.ts   -> 'Sofia Mobile User' project only.",
+			"//   *.sofia.spec.ts   -> 'Mobile Regional Emulation' only, regardless of where you run the tests.",
 			"//   any other spec    -> every desktop and mobile browser project.",
 			"const API_SPECS = /\\.api\\.spec\\.ts$/;",
-			"const SOFIA_SPECS = /\\.sofia\\.spec\\.ts$/;",
-			"// Shared by the 5 browser projects below: \"run every spec EXCEPT the api and sofia ones\".",
+			"const REGIONAL_SPECS = /\\.sofia\\.spec\\.ts$/;",
+			"// Shared by the 5 browser projects below: \"run every spec EXCEPT the API and regional emulation specs\".",
 			"// `...browserSpecs` copies this setting into each project, so it is written only once.",
-			"const browserSpecs = { testIgnore: [API_SPECS, SOFIA_SPECS] };",
+			"const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS] };",
 			"",
 			"export default defineConfig({",
 			"  testDir: './tests',",
@@ -659,11 +715,15 @@ const CODE = {
 			"  forbidOnly: !!process.env.CI,",
 			"",
 			"  // Parallelism: run the tests INSIDE each file in parallel too, not only the files.",
+			"  // A single group can opt out with test.describe.configure({ mode: 'default' | 'serial' }).",
 			"  fullyParallel: true,",
-			"  // Fixed on CI for stable timings. Locally `undefined` means half of the CPU cores.",
+			"  // How many worker processes run tests at the same time. Accepts a number (4) or a share of",
+			"  // the CPU cores ('50%'). `undefined` = half of the cores. The CLI wins: --workers=1.",
+			"  // Fixed on CI for stable timings.",
 			"  workers: process.env.CI ? 2 : undefined,",
 			"",
-			"  reporter: [['html', { outputFolder: '../../playwright-report', open: 'never' }], ['list']],",
+			"  // html: the report to open with `npx playwright show-report`; list: one line per test in the terminal.",
+			"  reporter: [['html', { outputFolder: '../../playwright-report', open: 'never', title: 'Lecture 6: Scaling Lab' }], ['list']],",
 			"  outputDir: '../../test-results',",
 			"",
 			"  // Shared options for every project. A project can override any of them.",
@@ -699,10 +759,11 @@ const CODE = {
 			"    { name: 'Mobile Chrome', use: { ...devices['Pixel 7'] }, ...browserSpecs },",
 			"    { name: 'Mobile Safari', use: { ...devices['iPhone 14'] }, ...browserSpecs },",
 			"",
-			"    // A device plus a custom locale, time zone, location and permission.",
+			"    // A Pixel 7 with sample regional settings. Playwright gives the browser context",
+			"    // this locale, time zone and geolocation instead of using the runner's settings or location.",
 			"    {",
-			"      name: 'Sofia Mobile User',",
-			"      testMatch: SOFIA_SPECS,",
+			"      name: 'Mobile Regional Emulation',",
+			"      testMatch: REGIONAL_SPECS,",
 			"      use: {",
 			"        ...devices['Pixel 7'],",
 			"        locale: 'bg-BG',",
@@ -756,16 +817,26 @@ const CODE = {
 		"lines": [
 			"// TESTING: Data-driven login: one test body, generated once per row of typed data.",
 			"//",
-			"// Without data-driven testing this file would contain 6 copy-pasted tests. Here the logic is",
-			"// written once and the loops generate the tests. Add a row to test-data/logins.ts to add a test.",
+			"// Run from the repo root: npm run test:scaling:login-roles",
+			"// Setup: The Lecture 6 config starts or reuses the app on port 3002 by default.",
+			"//   This file matches Desktop Chrome, Desktop Firefox, Desktop Safari, Mobile Chrome and Mobile Safari.",
+			"//   Each test gets a fresh page in its own browser context. There are no setup hooks: the",
+			"//   accounts already exist in the app, and each test opens /login and submits the form itself.",
+			"// Runs: The loops register 3 valid and 3 invalid login cases from test-data/logins.ts.",
+			"//   Each project runs all 6 (30 runs total) and checks the expected role banner or error.",
 			"import { test, expect } from '@playwright/test';",
 			"import { invalidLogins, loginCases } from '../../test-data/logins';",
 			"",
+			"// Run only this suite in Chrome and step through it in Playwright Inspector:",
+			"//   npm run test:scaling:login-roles -- --project=\"Desktop Chrome\" --grep=\"Login per role\" --debug",
+			"// `--project` selects the browser, `--grep` selects this describe title, and `--debug`",
+			"// opens the Inspector and runs one test at a time. Remove `--debug` to run normally.",
 			"test.describe('Login per role', () => {",
 			"  for (const tc of loginCases) {",
 			"    // The dynamic value in the title keeps every test name unique (Playwright requires it)",
 			"    // and tells you WHICH row failed in the report.",
-			"    test(`login succeeds for role: ${tc.role}`, async ({ page }) => {",
+			"    test(`login succeeds for role: ${tc.role}`, async ({ page }, testInfo) => {",
+			"      console.log(`INTERNAL LOG => Running test: ${testInfo.title}`);",
 			"      await page.goto('/login');",
 			"      await page.getByLabel('Username').fill(tc.username);",
 			"      await page.getByLabel('Password').fill(tc.password);",
@@ -778,7 +849,8 @@ const CODE = {
 			"",
 			"test.describe('Login is rejected', () => {",
 			"  for (const { scenario, username, password } of invalidLogins) {",
-			"    test(`login fails: ${scenario}`, async ({ page }) => {",
+			"    test(`login fails: ${scenario}`, async ({ page }, testInfo) => {",
+			"      console.log(`Running test: ${testInfo.title}`);",
 			"      await page.goto('/login');",
 			"      await page.getByLabel('Username').fill(username);",
 			"      await page.getByLabel('Password').fill(password);",
@@ -796,8 +868,11 @@ const CODE = {
 		"lines": [
 			"// TESTING: The SAME email dataset as the UI spec, checked directly against the API.",
 			"//",
-			"// `.api.spec.ts` -> runs only in the 'api' project (see playwright.config.ts), so these",
-			"// tests run once instead of once per browser and device.",
+			"// Run from the repo root: npm run test:scaling:registration-api",
+			"// Setup: The api project gives each test a fresh request context pointed at the app's baseURL.",
+			"//   No browser or setup hooks are needed; the input comes from test-data/emails.ts.",
+			"// Runs: Each test posts one email to /api/register and checks the status and JSON body:",
+			"//   400 with a validation message for invalid emails, or 201 with the accepted email.",
 			"import { test, expect } from '@playwright/test';",
 			"import { invalidEmails, validEmails } from '../../test-data/emails';",
 			"",
@@ -828,9 +903,11 @@ const CODE = {
 		"lines": [
 			"// TESTING: Makes the hook execution order visible, including \"beforeAll runs once PER WORKER\".",
 			"//",
-			"// Run it and read the console output:",
-			"//   npx playwright test -c lectures/06-scaling hook-order --workers=1   one beforeAll, one afterAll",
-			"//   npx playwright test -c lectures/06-scaling hook-order --workers=3   one pair PER worker",
+			"// Run from the repo root: npm run test:scaling:hook-order -- --workers=1",
+			"// Setup: The api project selects this file by name. This demo uses only testInfo and an events",
+			"//   array local to each worker. It opens no browser and sends no HTTP requests.",
+			"// Runs: Three tests log and check the hook order. In a passing run, one worker logs one",
+			"//   beforeAll/afterAll pair; try --workers=3 to see a pair for each worker.",
 			"import { test, expect } from '@playwright/test';",
 			"",
 			"// Every worker process loads this file on its own, so each worker has its own `events` array.",
@@ -881,8 +958,11 @@ const CODE = {
 		"lines": [
 			"// TESTING: Hooks in practice: beforeEach seeds a user through the API, afterEach deletes it.",
 			"//",
-			"// Every test gets its own fresh user, and cleanup runs even when the test fails.",
-			"// (Lecture 5 did the same with a fixture. Hooks are the simpler, file-local version.)",
+			"// Run from the repo root: npm run test:scaling:user-profile",
+			"// Setup: Each of the five desktop/mobile browser projects supplies a fresh page and request",
+			"//   context per test. beforeEach creates a unique user through the API and opens their profile.",
+			"// Runs: The tests check the profile heading, the seeded email, and what happens after deletion.",
+			"//   afterEach deletes the seeded user (if still present), even if a test fails.",
 			"import { randomUUID } from 'node:crypto';",
 			"import { test, expect } from '@playwright/test';",
 			"",
@@ -941,8 +1021,11 @@ const CODE = {
 		"lines": [
 			"// TESTING: One responsive navigation, checked on desktop AND mobile projects.",
 			"//",
-			"// The same file runs in every browser project. `isMobile` comes from the project's device",
-			"// (devices['Pixel 7'] sets isMobile: true), so each test skips where it does not apply.",
+			"// Run from the repo root: npm run test:scaling:responsive-menu",
+			"// Setup: Each of the five desktop/mobile browser projects supplies a fresh page and its isMobile",
+			"//   setting. beforeEach opens the home page, even for the case that skips inside the test body.",
+			"// Runs: On desktop the spec checks that links are already visible. On mobile it taps Menu to",
+			"//   reveal the links. Each project reports the other layout's test as skipped.",
 			"import { test, expect } from '@playwright/test';",
 			"",
 			"test.describe('Responsive navigation', () => {",
@@ -951,7 +1034,11 @@ const CODE = {
 			"  });",
 			"",
 			"  test('desktop shows the navigation links', async ({ page, isMobile }) => {",
-			"    // isMobile is true in the Pixel 7 / iPhone 14 projects. skip(true) stops this test there.",
+			"    // isMobile comes from the project (true for Pixel 7 / iPhone 14). The test has already",
+			"    // started here: the page exists and beforeEach has run. When the condition is true,",
+			"    // test.skip throws a special \"skip\" signal that stops the body at this line, and",
+			"    // Playwright reports the test as SKIPPED (not failed) with the reason as an annotation.",
+			"    // When the condition is false, the call does nothing and the test continues.",
 			"    test.skip(isMobile, 'Desktop layout only');",
 			"",
 			"    const nav = page.getByRole('navigation', { name: 'Main' });",
@@ -966,7 +1053,8 @@ const CODE = {
 			"    const register = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Register' });",
 			"    await expect(register).toBeHidden();",
 			"",
-			"    // tap() needs hasTouch: true, which every mobile device descriptor sets.",
+			"    // tap() simulates a touchscreen tap (rather than a mouse click). It needs hasTouch: true,",
+			"    // which the mobile device projects set, so this also exercises the touch interaction.",
 			"    await menu.tap();",
 			"    await expect(menu).toHaveAttribute('aria-expanded', 'true');",
 			"    await expect(register).toBeVisible();",
@@ -980,8 +1068,13 @@ const CODE = {
 		"lines": [
 			"// TESTING: Proves what device emulation changes: the viewport and touch support.",
 			"//",
-			"// The expected values are not hardcoded. They come from the current project's settings,",
-			"// so the same test passes on a desktop browser, a Pixel 7 and an iPhone 14.",
+			"// Run from the repo root: npm run test:scaling:device-info",
+			"// Setup: Each of the five desktop/mobile browser projects sets up a fresh page with its own",
+			"//   viewport and touch settings. The test receives the project's hasTouch option as a fixture.",
+			"// Runs: The test opens /device and checks that the displayed values match the configured",
+			"//   viewport and touch support, without hardcoding separate expectations for each device.",
+			"//   There is ONE test in this file, but it is reported 5 times: once per browser project",
+			"//   (Desktop Chrome/Firefox/Safari, Mobile Chrome, Mobile Safari). Same code, different device.",
 			"import { test, expect } from '@playwright/test';",
 			"",
 			"test('the page sees the emulated viewport and touch support', async ({ page, hasTouch }, testInfo) => {",
@@ -990,6 +1083,9 @@ const CODE = {
 			"  // The size the project gave the browser, e.g. { width: 1280, height: 720 } on desktop.",
 			"  const viewport = page.viewportSize();",
 			"  expect(viewport, `viewport of ${testInfo.project.name}`).not.toBeNull();",
+			"  console.log(",
+			"    `[${testInfo.project.name}] expecting viewport \"${viewport?.width} x ${viewport?.height}\", touch \"${hasTouch ? 'yes' : 'no'}\"`,",
+			"  );",
 			"  await expect(page.locator('#viewport')).toHaveText(`${viewport?.width} x ${viewport?.height}`);",
 			"  await expect(page.locator('#touch')).toHaveText(hasTouch ? 'yes' : 'no');",
 			"});"
@@ -999,13 +1095,16 @@ const CODE = {
 		"file": "tests/3-devices/location.sofia.spec.ts",
 		"start": 1,
 		"lines": [
-			"// TESTING: Locale, time zone and geolocation set by the 'Sofia Mobile User' project.",
+			"// TESTING: How the device page displays settings emulated by Playwright.",
 			"//",
-			"// `.sofia.spec.ts` -> runs only in that project (see playwright.config.ts). Nothing about",
-			"// Sofia is written in this test: the project emulates it, the test only checks the result.",
+			"// Run from the repo root: npm run test:scaling:location-sofia",
+			"// Setup: The 'Mobile Regional Emulation' project selects *.sofia.spec.ts by filename, not by",
+			"//   your location. Its Pixel 7 browser context uses bg-BG, Europe/Sofia and fixed sample coordinates.",
+			"// Runs: The test opens /device and checks the locale and time zone. \"Show my location\" should",
+			"//   display the coordinates supplied by Playwright, not your actual location.",
 			"import { test, expect } from '@playwright/test';",
 			"",
-			"test('a Sofia mobile user sees a Bulgarian locale, time zone and location', async ({ page }) => {",
+			"test('the device page displays the emulated locale, time zone and coordinates', async ({ page }) => {",
 			"  await page.goto('/device');",
 			"",
 			"  await expect(page.locator('#language')).toHaveText('bg-BG');",
@@ -1021,42 +1120,207 @@ const CODE = {
 		"file": "tests/4-parallel/benchmark.api.spec.ts",
 		"start": 1,
 		"lines": [
-			"// TESTING: A parallel benchmark: 8 independent tests that each wait ~1 s on the server.",
+			"// PURPOSE: Show how workers reduce the total time for 8 independent, slow API tests.",
 			"//",
-			"// Compare the total time of the same 8 tests:",
-			"//   npx playwright test -c lectures/06-scaling benchmark --workers=1   ~8 s (one after another)",
-			"//   npx playwright test -c lectures/06-scaling benchmark --workers=4   ~2 s (four at a time)",
+			"// Run from the repo root and compare the total times:",
+			"//   npm run test:scaling:benchmark -- --workers=1   ~8 s (one at a time, plus startup)",
+			"//   npm run test:scaling:benchmark -- --workers=4   ~2 s (up to four at a time, plus startup)",
+			"// Setup: The api project gives each test a fresh request context, with no browser.",
+			"//   fullyParallel: true allows tests in this file to overlap; --workers limits how many can run at once.",
+			"// Checks: Each test calls /api/slow?ms=1000 and expects HTTP 200 and exactly { waitedMs: 1000 }.",
+			"//   \"Report\" is just a test label: the endpoint waits on the server; it does not generate a report.",
+			"// Observe: Compare total run times and the worker/start-time logs. Speed is NOT asserted:",
+			"//   waitedMs reports the requested delay, not a measured response time.",
 			"//",
-			"// This works inside ONE file only because the config sets `fullyParallel: true`.",
-			"// Without it, every test in a file runs in the same worker, in order.",
+			"// showWorker adds diagnostics to the console and HTML report; it does not create workers.",
 			"import { test, expect } from '@playwright/test';",
+			"import { showWorker } from './show-worker';",
 			"",
 			"const REPORTS = 8;",
 			"const SERVER_DELAY_MS = 1_000;",
 			"",
 			"for (let report = 1; report <= REPORTS; report++) {",
 			"  test(`slow report ${report} of ${REPORTS}`, async ({ request }, testInfo) => {",
+			"    showWorker(testInfo);",
+			"",
 			"    const response = await request.get('/api/slow', { params: { ms: SERVER_DELAY_MS } });",
 			"    expect(response.status()).toBe(200);",
 			"    expect(await response.json()).toEqual({ waitedMs: SERVER_DELAY_MS });",
-			"",
-			"    // Shows which worker process ran the test.",
-			"    console.log(`report ${report} ran in worker ${testInfo.workerIndex}`);",
 			"  });",
 			"}"
+		]
+	},
+	"showWorker": {
+		"file": "tests/4-parallel/show-worker.ts",
+		"start": 1,
+		"lines": [
+			"// TESTING: Helper that makes parallel runs visible, in the terminal AND in the HTML report.",
+			"//",
+			"// Call it at the start of a test: showWorker(testInfo).",
+			"// The HTML report then shows a \"worker\" annotation under the test title, for example:",
+			"//   worker: workerIndex 2 · parallelIndex 2 · pid 48213 · started 14:05:31.208",
+			"// Tests with the same pid ran in the same worker process. Tests whose start times are",
+			"// (almost) equal ran at the same time.",
+			"import type { TestInfo } from '@playwright/test';",
+			"",
+			"export function showWorker(testInfo: TestInfo, note?: string) {",
+			"  const now = new Date();",
+			"  const startedAt = `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`;",
+			"  const parts = [",
+			"    // Unique per worker PROCESS. A worker that replaces a crashed/failed one gets a NEW number.",
+			"    `workerIndex ${testInfo.workerIndex}`,",
+			"    // The worker's \"slot\": 0 to workers-1. A replacement worker keeps the same slot.",
+			"    `parallelIndex ${testInfo.parallelIndex}`,",
+			"    // The operating-system process id: proof that every worker is a separate process.",
+			"    `pid ${process.pid}`,",
+			"    `started ${startedAt}`,",
+			"  ];",
+			"  if (note) parts.push(note);",
+			"  const text = parts.join(' · ');",
+			"",
+			"  testInfo.annotations.push({ type: 'worker', description: text });",
+			"  console.log(`${testInfo.title.padEnd(26)} -> ${text}`);",
+			"}"
+		]
+	},
+	"workerMemory": {
+		"file": "tests/4-parallel/worker-memory.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// PURPOSE: Show which values persist between tests in the same worker process.",
+			"//",
+			"// Run from the repo root: npm run test:scaling:worker-memory -- --workers=2",
+			"// Setup: Six independent API tests, no browser; fullyParallel lets them use both workers.",
+			"// Checks: Each test calls /api/slow?ms=300 and asserts HTTP 200 only.",
+			"// Observe: Group console/report entries by PID: each process has its own increasing counter",
+			"//   and reuses workerStartedAt. Fixture logs show setup once and teardown when that worker stops.",
+			"//   Memory reuse is demonstrated by logs, not assertions; the split need not be exactly 3 + 3.",
+			"//",
+			"// A worker is a separate Node.js PROCESS started by the Playwright runner. Each worker:",
+			"//   - loads this file itself, so it has its OWN copy of every module-level variable,",
+			"//   - runs ONE test at a time, then asks the runner for the next one,",
+			"//   - reuses worker-scoped fixtures, but creates requested test-scoped fixtures afresh,",
+			"//   - is thrown away after a failed test; its replacement starts with empty memory.",
+			"// The runner also replaces a worker when the next tests need DIFFERENT worker fixtures",
+			"// (another project, or a file like this one that defines its own). Run this file alone to",
+			"// see the cleanest picture.",
+			"import { test as base, expect } from '@playwright/test';",
+			"import { showWorker } from './show-worker';",
+			"",
+			"// MODULE MEMORY: one copy PER WORKER. Worker 0 and worker 1 each count their own tests.",
+			"let testsRunByThisWorker = 0;",
+			"",
+			"// WORKER FIXTURE: set up on first use in a worker; reused until that worker stops.",
+			"const test = base.extend<{}, { workerStartedAt: string }>({",
+			"  workerStartedAt: [",
+			"    async ({}, use, workerInfo) => {",
+			"      const startedAt = new Date().toTimeString().slice(0, 8);",
+			"      console.log(`[worker ${workerInfo.workerIndex}] worker fixture: set up ONCE (pid ${process.pid})`);",
+			"      await use(startedAt);",
+			"      console.log(`[worker ${workerInfo.workerIndex}] worker fixture: torn down, the worker is stopping`);",
+			"    },",
+			"    { scope: 'worker' },",
+			"  ],",
+			"});",
+			"",
+			"for (let n = 1; n <= 6; n++) {",
+			"  test(`memory check ${n}`, async ({ workerStartedAt, request }, testInfo) => {",
+			"    testsRunByThisWorker++;",
+			"    showWorker(testInfo, `test #${testsRunByThisWorker} in this worker · worker fixture from ${workerStartedAt}`);",
+			"",
+			"    // `request` is test-scoped: a brand-new API context for this test only.",
+			"    const res = await request.get('/api/slow', { params: { ms: 300 } });",
+			"    expect(res.status()).toBe(200);",
+			"  });",
+			"}"
+		]
+	},
+	"modes": {
+		"file": "tests/4-parallel/describe-modes.api.spec.ts",
+		"start": 1,
+		"lines": [
+			"// PURPOSE: Compare scheduling for the three test.describe.configure() modes.",
+			"//",
+			"// Run from the repo root: npm run test:scaling:describe-modes -- --workers=3",
+			"// Setup: The api project gives each test a fresh request context, with no browser; fullyParallel is true.",
+			"// Checks: All 9 tests call /api/slow?ms=500 and assert HTTP 200 only.",
+			"// Observe: Within each group, compare worker IDs and start times: parallel can overlap;",
+			"//   default and serial run in declaration order. The three groups need not run in that order.",
+			"//   No test intentionally fails, so failure/retry behavior below is explained, not demonstrated.",
+			"//",
+			"//   mode        where the tests run                   after a failed test            on retry",
+			"//   'parallel'  free workers, up to the worker limit the others still run           only the failed test",
+			"//   'default'   one worker, in the order of the file  the others still run (*)       only the failed test",
+			"//   'serial'    one worker, in the order of the file  the rest of the group SKIPS    the whole group again",
+			"//",
+			"// (*) The failed worker is replaced; the next test continues in the new worker.",
+			"//",
+			"// 'default' restores sequential execution within its group despite fullyParallel: true.",
+			"// 'parallel' explicitly enables overlap, including when fullyParallel is false.",
+			"import { test, expect, type APIRequestContext } from '@playwright/test';",
+			"import { showWorker } from './show-worker';",
+			"",
+			"// Every test waits 500 ms on the server, so parallel tests visibly overlap.",
+			"async function slowCall(request: APIRequestContext) {",
+			"  const res = await request.get('/api/slow', { params: { ms: 500 } });",
+			"  expect(res.status()).toBe(200);",
+			"}",
+			"",
+			"test.describe(\"mode 'parallel'\", () => {",
+			"  // Tests can overlap if enough workers are free; simultaneous starts are not guaranteed.",
+			"  test.describe.configure({ mode: 'parallel' });",
+			"",
+			"  for (const n of [1, 2, 3]) {",
+			"    test(`parallel ${n}`, async ({ request }, testInfo) => {",
+			"      showWorker(testInfo);",
+			"      await slowCall(request);",
+			"    });",
+			"  }",
+			"});",
+			"",
+			"test.describe(\"mode 'default'\", () => {",
+			"  // One worker, one after another (start times ~500 ms apart), each test independent.",
+			"  test.describe.configure({ mode: 'default' });",
+			"",
+			"  for (const n of [1, 2, 3]) {",
+			"    test(`default ${n}`, async ({ request }, testInfo) => {",
+			"      showWorker(testInfo);",
+			"      await slowCall(request);",
+			"    });",
+			"  }",
+			"});",
+			"",
+			"test.describe(\"mode 'serial'\", () => {",
+			"  // Same worker and order as 'default', but the tests are treated as ONE chain:",
+			"  // a failure skips the rest, and a retry starts again from 'serial 1'.",
+			"  // A full example with shared state is in serial-mode.api.spec.ts.",
+			"  test.describe.configure({ mode: 'serial' });",
+			"",
+			"  for (const n of [1, 2, 3]) {",
+			"    test(`serial ${n}`, async ({ request }, testInfo) => {",
+			"      showWorker(testInfo);",
+			"      await slowCall(request);",
+			"    });",
+			"  }",
+			"});"
 		]
 	},
 	"serial": {
 		"file": "tests/4-parallel/serial-mode.api.spec.ts",
 		"start": 1,
 		"lines": [
-			"// TESTING: Serial mode, for the rare case where tests in a group depend on each other.",
+			"// PURPOSE: Demonstrate a dependent create -> read -> delete flow using serial mode.",
 			"//",
-			"// `mode: 'serial'` runs the group in ONE worker, in order. If a test fails, the remaining",
-			"// tests in the group are skipped, and on retry the whole group starts again from the top.",
+			"// Run from the repo root: npm run test:scaling:serial-mode",
+			"// Setup: The api project gives each test a fresh request context, with no browser.",
+			"//   The first test creates the user; the group shares only its userId in worker memory.",
+			"// Checks: Create returns 201; reading that ID returns 200 with the expected ID/name;",
+			"//   deletion returns 204, then reading the deleted user returns 404.",
+			"// Observe: The tests must run in order in ONE worker, even with multiple workers available.",
 			"//",
-			"// Prefer independent tests (see 2-hooks/user-profile.spec.ts): they can run in parallel and",
-			"// fail one at a time. Use serial mode only when one long flow really must be split into steps.",
+			"// If a test fails, the rest of the group skips. If retries are enabled, the whole group reruns.",
+			"//",
+			"// Prefer independent tests with setup/cleanup hooks (see 2-hooks/user-profile.spec.ts).",
 			"import { randomUUID } from 'node:crypto';",
 			"import { test, expect } from '@playwright/test';",
 			"",
@@ -1089,7 +1353,7 @@ const CODE = {
 	},
 	"readmeShard": {
 		"file": "README.md",
-		"start": 218,
+		"start": 398,
 		"lines": [
 			"### Sharding",
 			"",
@@ -1459,14 +1723,14 @@ const SCOPES = {
 			],
 			[
 				"Desktop Chrome / Firefox / Safari",
-				"every UI spec"
+				"standard UI specs"
 			],
 			[
 				"Mobile Chrome / Mobile Safari",
-				"every UI spec, on a phone"
+				"standard UI specs, with phone emulation"
 			],
 			[
-				"Sofia Mobile User",
+				"Mobile Regional Emulation",
 				"*.sofia.spec.ts only"
 			]
 		]
@@ -1483,7 +1747,7 @@ const SCOPES = {
 			],
 			[
 				"location.sofia.spec.ts",
-				"Sofia Mobile User"
+				"Mobile Regional Emulation"
 			],
 			[
 				"responsive-menu.spec.ts",
@@ -1589,8 +1853,8 @@ const SCOPES = {
 	},
 	"sofia": {
 		"kind": "config",
-		"title": "Sofia Mobile User",
-		"note": "Pixel 7 + 4 settings",
+		"title": "Mobile Regional Emulation",
+		"note": "Pixel 7 + sample regional settings",
 		"label": "the page sees",
 		"vars": [
 			[
@@ -1608,6 +1872,58 @@ const SCOPES = {
 			[
 				"permission prompt",
 				"none: geolocation is already granted"
+			]
+		]
+	},
+	"workerCount": {
+		"kind": "config",
+		"title": "how many workers?",
+		"note": "the CLI wins over the config",
+		"label": "options",
+		"vars": [
+			[
+				"workers: 4",
+				"a fixed number"
+			],
+			[
+				"workers: '50%'",
+				"a share of the CPU cores"
+			],
+			[
+				"workers: undefined",
+				"half of the CPU cores (this config, locally)"
+			],
+			[
+				"--workers=1  or  -j 1",
+				"CLI: no parallelism, good for debugging"
+			],
+			[
+				"project { workers: 1 }",
+				"a limit for one project only"
+			]
+		]
+	},
+	"workerIds": {
+		"kind": "runner",
+		"title": "one worker",
+		"note": "what testInfo tells you",
+		"label": "identity",
+		"vars": [
+			[
+				"process.pid",
+				"53447  ← a real OS process"
+			],
+			[
+				"testInfo.workerIndex",
+				"0  ← unique per process in this run"
+			],
+			[
+				"testInfo.parallelIndex",
+				"0  ← the slot: 0 to workers − 1"
+			],
+			[
+				"runs",
+				"ONE test at a time, then asks for the next"
 			]
 		]
 	},
@@ -1643,7 +1959,7 @@ const SCOPES = {
 			],
 			[
 				"total",
-				"≈ 8 s"
+				"8 passed (8.7s)"
 			]
 		]
 	},
@@ -1671,31 +1987,223 @@ const SCOPES = {
 			],
 			[
 				"total",
-				"≈ 2 s"
+				"8 passed (2.6s)"
+			]
+		]
+	},
+	"memModule": {
+		"kind": "runner",
+		"title": "let testsRunByThisWorker",
+		"note": "--workers=2 · real output",
+		"label": "one copy per worker",
+		"vars": [
+			[
+				"memory check 1",
+				"worker 0 · test #1 in this worker"
+			],
+			[
+				"memory check 2",
+				"worker 1 · test #1 in this worker"
+			],
+			[
+				"memory check 3",
+				"worker 0 · test #2"
+			],
+			[
+				"memory check 4",
+				"worker 1 · test #2"
+			],
+			[
+				"memory check 5 / 6",
+				"worker 0 · #3 / worker 1 · #3"
+			],
+			[
+				"never",
+				"worker 0 sees worker 1's count"
+			]
+		]
+	},
+	"memFixture": {
+		"kind": "hook",
+		"title": "worker fixture vs test fixture",
+		"note": "lifetime",
+		"label": "created…",
+		"vars": [
+			[
+				"workerStartedAt  { scope: 'worker' }",
+				"once per worker, reused by its 3 tests"
+			],
+			[
+				"browser (built-in)",
+				"once per worker"
+			],
+			[
+				"beforeAll / afterAll",
+				"once per worker"
+			],
+			[
+				"request · page · context",
+				"NEW for every test"
+			],
+			[
+				"beforeEach / afterEach",
+				"around every test"
 			]
 		]
 	},
 	"isolation": {
 		"kind": "runner",
-		"title": "what each test gets",
-		"note": "why parallel is safe",
+		"title": "why parallel tests do not collide",
+		"note": "what is shared",
 		"label": "rules",
 		"vars": [
 			[
-				"process",
-				"each worker is its own Node.js process"
+				"memory",
+				"never shared: separate processes"
 			],
 			[
-				"browser context",
+				"request / page / context",
 				"new for every test: own cookies and storage"
 			],
 			[
-				"module variables",
-				"one copy per worker, never shared"
+				"the server",
+				"shared by everyone!"
 			],
 			[
-				"test data",
-				"unique per test: randomUUID()"
+				"so test data",
+				"must be unique per test: randomUUID()"
+			]
+		]
+	},
+	"restart": {
+		"kind": "error",
+		"title": "memory check 2 fails",
+		"note": "--workers=1 · real output",
+		"label": "worker replaced",
+		"vars": [
+			[
+				"memory check 2",
+				"workerIndex 0 · parallelIndex 0 · pid 55001 · test #2  ✗"
+			],
+			[
+				"then",
+				"worker fixture torn down, process stopped"
+			],
+			[
+				"memory check 3",
+				"workerIndex 1 · parallelIndex 0 · pid 55004 · test #1"
+			],
+			[
+				"changed",
+				"workerIndex, pid, memory (counter back to 1)"
+			],
+			[
+				"same",
+				"parallelIndex (the slot)"
+			],
+			[
+				"why",
+				"a failed test may leave broken state behind"
+			]
+		]
+	},
+	"modeRule": {
+		"kind": "config",
+		"title": "who decides the order?",
+		"note": "file level vs test level",
+		"label": "rules",
+		"vars": [
+			[
+				"fullyParallel: false (default)",
+				"files in parallel; tests in a file in order, one worker"
+			],
+			[
+				"fullyParallel: true (this lecture)",
+				"every test can go to any free worker"
+			],
+			[
+				"describe.configure({ mode })",
+				"overrides it for one group"
+			]
+		]
+	},
+	"modeParallel": {
+		"kind": "runner",
+		"title": "mode 'parallel'",
+		"note": "--workers=3 · real output",
+		"label": "started",
+		"vars": [
+			[
+				"parallel 1",
+				"workerIndex 0 · 00:16:37.966"
+			],
+			[
+				"parallel 2",
+				"workerIndex 1 · 00:16:37.966"
+			],
+			[
+				"parallel 3",
+				"workerIndex 2 · 00:16:37.966"
+			],
+			[
+				"=",
+				"three workers, the same millisecond"
+			]
+		]
+	},
+	"modeDefault": {
+		"kind": "runner",
+		"title": "mode 'default'",
+		"note": "--workers=3 · real output",
+		"label": "started",
+		"vars": [
+			[
+				"default 1",
+				"workerIndex 2 · 00:16:38.509"
+			],
+			[
+				"default 2",
+				"workerIndex 2 · 00:16:39.037"
+			],
+			[
+				"default 3",
+				"workerIndex 2 · 00:16:39.557"
+			],
+			[
+				"=",
+				"one worker, one after another"
+			],
+			[
+				"if default 2 fails",
+				"default 3 still runs; retry = default 2 only"
+			]
+		]
+	},
+	"modeSerial": {
+		"kind": "runner",
+		"title": "mode 'serial'",
+		"note": "--workers=3 · real output",
+		"label": "started",
+		"vars": [
+			[
+				"serial 1",
+				"workerIndex 1 · 00:16:38.509"
+			],
+			[
+				"serial 2",
+				"workerIndex 1 · 00:16:39.036"
+			],
+			[
+				"serial 3",
+				"workerIndex 1 · 00:16:39.557"
+			],
+			[
+				"if serial 2 fails",
+				"serial 3 is SKIPPED"
+			],
+			[
+				"on retry",
+				"the whole group again, from serial 1"
 			]
 		]
 	},
@@ -1768,6 +2276,34 @@ const SCOPES = {
 			[
 				"result",
 				"one HTML report with all tests"
+			]
+		]
+	},
+	"reportView": {
+		"kind": "file",
+		"title": "HTML report · one test",
+		"note": "mode 'default' › default 2",
+		"label": "where to look",
+		"vars": [
+			[
+				"title",
+				"'Lecture 6: Scaling Lab' (reporter option)"
+			],
+			[
+				"Annotations → worker",
+				"workerIndex 0 · parallelIndex 0 · pid 53623 · started 00:11:46.941"
+			],
+			[
+				"Executed in Worker #0",
+				"default 1, default 2, default 3 (built in)"
+			],
+			[
+				"Attachments → stdout",
+				"the same console.log line"
+			],
+			[
+				"open it",
+				"npx playwright show-report"
 			]
 		]
 	}
@@ -1931,8 +2467,8 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						9,
-						12
+						18,
+						21
 					]
 				],
 				"mem": [
@@ -1962,9 +2498,9 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						10,
-						11,
-						12
+						19,
+						20,
+						21
 					]
 				],
 				"mem": [
@@ -2006,10 +2542,10 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						13,
-						14,
-						15,
-						16
+						23,
+						24,
+						25,
+						26
 					]
 				],
 				"mem": [
@@ -2042,7 +2578,7 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						18
+						28
 					]
 				],
 				"mem": [
@@ -2083,8 +2619,8 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						9,
-						18
+						18,
+						28
 					]
 				],
 				"mem": [
@@ -2108,11 +2644,11 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						18
+						28
 					]
 				],
 				"err": [
-					18
+					28
 				],
 				"mem": [
 					"failed"
@@ -2140,8 +2676,8 @@ const FLOWS = [
 				"code": [
 					"loginSpec",
 					[
-						24,
-						31
+						34,
+						42
 					]
 				],
 				"mem": [
@@ -2183,10 +2719,10 @@ const FLOWS = [
 				"code": [
 					"regApi",
 					[
-						6,
 						9,
-						11,
-						13
+						12,
+						14,
+						16
 					]
 				],
 				"mem": [
@@ -2253,10 +2789,10 @@ const FLOWS = [
 				"code": [
 					"hookOrder",
 					[
-						20,
-						24,
-						28,
-						33
+						22,
+						26,
+						30,
+						35
 					]
 				],
 				"mem": [
@@ -2279,8 +2815,8 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						16,
-						18
+						19,
+						21
 					]
 				],
 				"mem": [
@@ -2320,9 +2856,9 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						21,
-						22,
-						23
+						24,
+						25,
+						26
 					]
 				],
 				"mem": [
@@ -2369,7 +2905,7 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						26
+						29
 					]
 				],
 				"mem": [
@@ -2399,8 +2935,8 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						39,
-						21
+						42,
+						24
 					]
 				],
 				"mem": [
@@ -2438,9 +2974,9 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						30,
-						32,
-						35
+						33,
+						35,
+						38
 					]
 				],
 				"mem": [
@@ -2484,9 +3020,9 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						16,
-						18,
-						21
+						19,
+						21,
+						24
 					]
 				],
 				"mem": [
@@ -2528,8 +3064,8 @@ const FLOWS = [
 				"code": [
 					"hookOrder",
 					[
-						29,
-						29
+						31,
+						31
 					]
 				],
 				"mem": [
@@ -2567,8 +3103,8 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						48,
-						34
+						51,
+						37
 					]
 				],
 				"mem": [
@@ -2591,8 +3127,8 @@ const FLOWS = [
 				"code": [
 					"profile",
 					[
-						16,
-						30
+						19,
+						33
 					]
 				],
 				"mem": [
@@ -2617,7 +3153,7 @@ const FLOWS = [
 			{
 				"phase": "start",
 				"title": "One config, seven projects",
-				"text": "A <b>project<\/b> is \"run these specs with these settings\". The config has 7: one for API specs, 3 desktop engines, 2 phones and one phone with Sofia settings. Run one with <code>--project=\"Mobile Safari\"<\/code>.",
+				"text": "A <b>project<\/b> is \"run these specs with these settings\". The config has 7: one for API specs, 3 desktop engines, 2 mobile presets and one mobile project with custom regional settings. Run one with <code>--project=\"Mobile Safari\"<\/code>.",
 				"set": {
 					"config": "finished",
 					"server": "alive",
@@ -2632,13 +3168,13 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						63,
-						66,
 						67,
-						68,
+						70,
 						71,
 						72,
-						76
+						75,
+						76,
+						81
 					]
 				],
 				"mem": [
@@ -2648,7 +3184,7 @@ const FLOWS = [
 			{
 				"phase": "collect",
 				"title": "The file name decides the projects",
-				"text": "Two regular expressions sort the specs. <code>*.api.spec.ts<\/code> goes only to <code>api<\/code>: an API call gives the same answer in every browser, so running it 5 times would only waste time. <code>browserSpecs<\/code> tells the 5 browser projects to ignore those files.",
+				"text": "Two regular expressions sort the specs by filename. <code>*.api.spec.ts<\/code> goes to <code>api<\/code>, and <code>*.sofia.spec.ts<\/code> goes to <b>Mobile Regional Emulation<\/b> no matter where you run it. The five standard browser projects ignore both patterns.",
 				"set": {
 					"project": "used"
 				},
@@ -2664,7 +3200,7 @@ const FLOWS = [
 						18,
 						19,
 						22,
-						63
+						67
 					]
 				],
 				"mem": [
@@ -2688,9 +3224,9 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						59,
-						60,
-						71
+						63,
+						64,
+						75
 					]
 				],
 				"mem": [
@@ -2733,8 +3269,8 @@ const FLOWS = [
 				"code": [
 					"menu",
 					[
-						14,
-						17
+						21,
+						24
 					]
 				],
 				"mem": [
@@ -2771,9 +3307,9 @@ const FLOWS = [
 				"code": [
 					"menu",
 					[
-						22,
 						29,
-						30
+						37,
+						38
 					]
 				],
 				"mem": [
@@ -2801,9 +3337,9 @@ const FLOWS = [
 				"code": [
 					"deviceInfo",
 					[
-						11,
-						13,
-						14
+						16,
+						21,
+						19
 					]
 				],
 				"mem": [
@@ -2812,8 +3348,8 @@ const FLOWS = [
 			},
 			{
 				"phase": "device",
-				"title": "Sofia Mobile User: locale, time zone, location",
-				"text": "The last project starts from a Pixel 7 and adds <code>locale<\/code>, <code>timezoneId<\/code>, <code>geolocation<\/code> and a granted <code>permission<\/code>. The browser now behaves like a phone in Sofia, without any code in the test.",
+				"title": "Emulated locale, time zone and geolocation",
+				"text": "<b>Mobile Regional Emulation<\/b> starts with a Pixel 7 preset and supplies a <code>locale<\/code>, <code>timezoneId<\/code> and <code>geolocation<\/code> to the browser context. Sofia is the source of the sample time zone and coordinates, not a requirement for where you run the test.",
 				"set": {
 					"project": "used",
 					"browser": "running"
@@ -2831,10 +3367,10 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						80,
-						81,
-						82,
-						83
+						85,
+						86,
+						87,
+						88
 					]
 				],
 				"mem": [
@@ -2843,8 +3379,8 @@ const FLOWS = [
 			},
 			{
 				"phase": "assert",
-				"title": "The test only checks the result",
-				"text": "<code>location.sofia.spec.ts<\/code> contains nothing about Sofia. It opens <code>/device<\/code> and checks what the page sees. Tapping <b>Show my location<\/b> works without a prompt because the project already granted the permission.",
+				"title": "The page displays the configured values",
+				"text": "<code>location.sofia.spec.ts<\/code> checks the locale and time zone shown on <code>/device<\/code>. The project grants geolocation permission, so <b>Show my location<\/b> displays Playwright's fixed coordinates without a prompt. It does not read your real location.",
 				"set": {
 					"project": "alive",
 					"browser": "busy",
@@ -2864,9 +3400,9 @@ const FLOWS = [
 				"code": [
 					"sofia",
 					[
-						10,
-						11,
-						15
+						13,
+						14,
+						18
 					]
 				],
 				"mem": [
@@ -2888,7 +3424,7 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						61
+						65
 					]
 				],
 				"mem": [
@@ -2898,43 +3434,74 @@ const FLOWS = [
 		]
 	},
 	{
-		"id": "parallel",
-		"name": "Flow 4 · Workers and shards",
-		"hint": "benchmark.api.spec.ts · serial mode · --shard",
+		"id": "workers",
+		"name": "Flow 4 · Workers",
+		"hint": "benchmark · worker-memory",
 		"edges": [
+			"config>server",
 			"spec>worker",
 			"worker>server",
-			"spec>shard",
-			"shard>report",
-			"config>server"
+			"spec>request",
+			"request>server"
 		],
 		"steps": [
 			{
 				"phase": "start",
-				"title": "8 independent tests, 1 second each",
-				"text": "The loop generates 8 tests. Each asks <code>/api/slow<\/code> to wait 1 second on the server. They share nothing, so their order does not matter: perfect for parallel runs.",
+				"title": "The runner starts N worker processes",
+				"text": "<code>npx playwright test<\/code> starts one <b>runner<\/b>. It collects the tests and starts a few <b>workers<\/b>. The count comes from <code>workers<\/code> in the config, or from <code>--workers<\/code> / <code>-j<\/code> on the CLI (the CLI wins). Not set = half of your CPU cores.",
 				"set": {
 					"config": "finished",
 					"server": "alive",
-					"spec": "used"
+					"spec": "used",
+					"worker": "running"
 				},
-				"edges": [],
-				"code": [
-					"bench",
+				"status": {
+					"worker": "starting workers"
+				},
+				"edges": [
 					[
-						11,
-						14,
-						16
+						"spec>worker",
+						"call"
+					]
+				],
+				"code": [
+					"config",
+					[
+						36,
+						39
 					]
 				],
 				"mem": [
-					"bench"
+					"workerCount"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "A worker is a separate Node.js process",
+				"text": "Every worker has its own <b>process id<\/b> and its own memory. It runs <b>one test at a time<\/b>, then asks the runner for the next one. So N workers = at most N tests at the same time. <code>showWorker()<\/code> prints the ids into the terminal and the HTML report.",
+				"set": {
+					"worker": "alive"
+				},
+				"status": {
+					"worker": "worker 0 · pid 53447"
+				},
+				"edges": [],
+				"code": [
+					"showWorker",
+					[
+						15,
+						17,
+						19
+					]
+				],
+				"mem": [
+					"workerIds"
 				]
 			},
 			{
 				"phase": "parallel",
 				"title": "--workers=1: one after another",
-				"text": "One worker process runs the 8 tests one by one. Each waits 1 s, so the run takes about <b>8 seconds<\/b>.",
+				"text": "<code>benchmark.api.spec.ts<\/code> has 8 independent tests that each wait 1 s on the server. One worker runs them one by one: about <b>8 seconds<\/b>.",
 				"set": {
 					"worker": "busy",
 					"server": "busy"
@@ -2961,7 +3528,9 @@ const FLOWS = [
 				"code": [
 					"bench",
 					[
-						4
+						4,
+						17,
+						24
 					]
 				],
 				"mem": [
@@ -2971,7 +3540,7 @@ const FLOWS = [
 			{
 				"phase": "parallel",
 				"title": "fullyParallel: split even ONE file",
-				"text": "By default Playwright gives a whole <b>file<\/b> to one worker. <code>fullyParallel: true<\/code> lets the tests <b>inside<\/b> one file go to different workers. <code>workers<\/code> is fixed on CI; locally <code>undefined<\/code> means half of your CPU cores.",
+				"text": "By default Playwright gives a whole <b>file<\/b> to one worker, so 8 tests in one file would still run one by one. <code>fullyParallel: true<\/code> lets the tests <b>inside<\/b> a file go to different workers.",
 				"set": {
 					"worker": "running"
 				},
@@ -2984,8 +3553,7 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						34,
-						36
+						35
 					]
 				],
 				"mem": [
@@ -2995,7 +3563,7 @@ const FLOWS = [
 			{
 				"phase": "http",
 				"title": "--workers=4: four requests at the same time",
-				"text": "Four workers each take a test and call the server <b>at the same time<\/b>. 8 tests ÷ 4 workers = 2 rounds of 1 s, so about <b>2 seconds<\/b>. Same tests, 4× faster, nothing changed in the test code.",
+				"text": "Four workers each take a test and call the server <b>at the same time<\/b>. 8 tests ÷ 4 workers = 2 rounds of 1 s: about <b>2 seconds<\/b>. Nothing changed in the test code.",
 				"set": {
 					"worker": "busy",
 					"server": "busy"
@@ -3027,7 +3595,7 @@ const FLOWS = [
 					"bench",
 					[
 						5,
-						21
+						22
 					]
 				],
 				"mem": [
@@ -3036,17 +3604,90 @@ const FLOWS = [
 			},
 			{
 				"phase": "parallel",
-				"title": "Why parallel tests do not collide",
-				"text": "Every worker is its own process; every test gets a new browser context; module variables are one copy per worker. The one thing <b>you<\/b> must do is use <b>unique data<\/b> per test, e.g. <code>randomUUID()<\/code> in an email.",
+				"title": "Worker memory: module variables",
+				"text": "Each worker <b>loads the spec file itself<\/b>, so each has its own copy of every module variable. With 2 workers, <code>testsRunByThisWorker<\/code> counts 1, 2, 3 in worker 0 <b>and<\/b> 1, 2, 3 in worker 1. Workers never see each other's variables.",
 				"set": {
-					"worker": "alive",
+					"worker": "busy",
 					"server": "alive"
+				},
+				"status": {
+					"worker": "w0: count 3 · w1: count 3"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					]
+				],
+				"code": [
+					"workerMemory",
+					[
+						22,
+						39
+					]
+				],
+				"mem": [
+					"memModule"
+				]
+			},
+			{
+				"phase": "hook",
+				"title": "Worker fixtures: set up once per worker",
+				"text": "A fixture with <code>{ scope: 'worker' }<\/code> is created when a worker needs it, <b>reused by all its tests<\/b>, and torn down when the worker stops. The built-in <code>browser<\/code> works the same way, and so do <code>beforeAll<\/code> / <code>afterAll<\/code>. Use it for expensive setup.",
+				"set": {
+					"worker": "alive"
+				},
+				"status": {
+					"worker": "fixture: set up ONCE"
 				},
 				"edges": [],
 				"code": [
-					"profile",
+					"workerMemory",
 					[
-						17
+						33,
+						30
+					]
+				],
+				"mem": [
+					"memFixture"
+				]
+			},
+			{
+				"phase": "http",
+				"title": "Test fixtures: new for every test",
+				"text": "<code>request<\/code>, <code>page<\/code> and <code>context<\/code> are <b>test-scoped<\/b>: every test gets a brand-new one, with its own cookies and storage. The only thing all workers share is <b>the server<\/b>, so every test must create its own unique data.",
+				"set": {
+					"worker": "alive",
+					"request": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"request": "new for this test"
+				},
+				"edges": [
+					[
+						"spec>request",
+						"call"
+					],
+					[
+						"request>server",
+						"request"
+					],
+					[
+						"request>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"workerMemory",
+					[
+						42,
+						43
 					]
 				],
 				"mem": [
@@ -3054,11 +3695,212 @@ const FLOWS = [
 				]
 			},
 			{
-				"phase": "parallel",
-				"title": "Serial mode: the exception",
-				"text": "Sometimes steps really depend on each other (create → read → delete). <code>mode: 'serial'<\/code> runs the group in one worker, in order, and <b>skips the rest after a failure<\/b>. Use it rarely: independent tests are faster and fail one at a time.",
+				"phase": "fail",
+				"title": "After a failed test, the worker is replaced",
+				"text": "A failed test may leave a broken browser or half-done state, so Playwright <b>throws the worker away<\/b> and starts a new one in the same slot: new <code>workerIndex<\/code> and pid, same <code>parallelIndex<\/code>, <b>empty memory<\/b>. Worker fixtures and <code>beforeAll<\/code> run again.",
 				"set": {
-					"worker": "used"
+					"worker": "error",
+					"request": "used",
+					"server": "alive"
+				},
+				"status": {
+					"worker": "worker 0 → worker 1"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"error"
+					]
+				],
+				"code": [
+					"workerMemory",
+					[
+						14,
+						15
+					]
+				],
+				"mem": [
+					"restart"
+				]
+			},
+			{
+				"phase": "done",
+				"title": "Faster without changing a test",
+				"text": "<b>The pattern:<\/b> independent tests + <code>fullyParallel<\/code> + workers. Remember what lives where: <b>worker<\/b> = module variables, worker fixtures, <code>beforeAll<\/code>; <b>test<\/b> = <code>page<\/code>, <code>request<\/code>, <code>beforeEach<\/code>. Try it: run <code>worker-memory<\/code> with <code>--workers=2<\/code>, then make one test fail.",
+				"set": {
+					"spec": "done",
+					"worker": "finished",
+					"request": "finished",
+					"server": "alive"
+				},
+				"edges": [],
+				"code": [
+					"config",
+					[
+						35
+					]
+				],
+				"mem": [
+					"memFixture"
+				]
+			}
+		]
+	},
+	{
+		"id": "modes",
+		"name": "Flow 5 · Modes, shards, report",
+		"hint": "describe-modes · --shard · report",
+		"edges": [
+			"config>server",
+			"spec>worker",
+			"worker>server",
+			"spec>shard",
+			"shard>report"
+		],
+		"steps": [
+			{
+				"phase": "start",
+				"title": "Who decides the order of the tests?",
+				"text": "Without <code>fullyParallel<\/code>, files run in parallel but the tests <b>inside<\/b> one file run in order, in one worker. This config turns <code>fullyParallel<\/code> on. <code>test.describe.configure({ mode })<\/code> changes the rule for <b>one group<\/b>.",
+				"set": {
+					"config": "finished",
+					"server": "alive",
+					"spec": "used"
+				},
+				"edges": [],
+				"code": [
+					"modes",
+					[
+						11,
+						17,
+						18
+					]
+				],
+				"mem": [
+					"modeRule"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "mode 'parallel': any free worker, at the same time",
+				"text": "The three tests go to three different workers and start in the <b>same millisecond<\/b>. A failed test does not stop the others, and only the failed test is retried. Use it to turn parallel <b>on<\/b> when <code>fullyParallel<\/code> is off.",
+				"set": {
+					"worker": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"worker": "workers 0, 1, 2",
+					"server": "3 × GET /api/slow"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"request"
+					]
+				],
+				"code": [
+					"modes",
+					[
+						30
+					]
+				],
+				"mem": [
+					"modeParallel"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "mode 'default': one worker, in order, independent",
+				"text": "All three tests run in <b>one worker<\/b>, one after another (~500 ms apart). They are still independent: if <code>default 2<\/code> fails, <code>default 3<\/code> still runs, and a retry repeats only <code>default 2<\/code>. Use it when order matters but tests do not share state.",
+				"set": {
+					"worker": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"worker": "worker 2 only",
+					"server": "1 × GET /api/slow"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"modes",
+					[
+						42
+					]
+				],
+				"mem": [
+					"modeDefault"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "mode 'serial': one chain",
+				"text": "Same worker and order as <code>'default'<\/code>, but the group is <b>one chain<\/b>: after a failure the rest is <b>skipped<\/b>, and a retry starts again from <code>serial 1<\/code>.",
+				"set": {
+					"worker": "busy",
+					"server": "busy"
+				},
+				"status": {
+					"worker": "worker 1 only",
+					"server": "1 × GET /api/slow"
+				},
+				"edges": [
+					[
+						"spec>worker",
+						"call"
+					],
+					[
+						"worker>server",
+						"request"
+					],
+					[
+						"worker>server",
+						"returns",
+						true
+					]
+				],
+				"code": [
+					"modes",
+					[
+						56
+					]
+				],
+				"mem": [
+					"modeSerial"
+				]
+			},
+			{
+				"phase": "parallel",
+				"title": "Serial in practice: steps that share state",
+				"text": "Create → read → delete one user: test 2 needs the <code>userId<\/code> from test 1. That is the real use case for <code>'serial'<\/code>. Use it rarely: independent tests are faster and fail one at a time.",
+				"set": {
+					"worker": "used",
+					"server": "alive"
 				},
 				"edges": [
 					[
@@ -3069,8 +3911,8 @@ const FLOWS = [
 				"code": [
 					"serial",
 					[
-						3,
-						15
+						17,
+						20
 					]
 				],
 				"mem": [
@@ -3080,7 +3922,7 @@ const FLOWS = [
 			{
 				"phase": "parallel",
 				"title": "Shards: split the run between machines",
-				"text": "Workers are limited by one machine's CPU. <code>--shard=1/2<\/code> and <code>--shard=2/2<\/code> run on <b>two<\/b> machines (two CI jobs), each with its own half of the tests, and each can still use several workers.",
+				"text": "Workers are limited by one machine's CPU. <code>--shard=1/2<\/code> and <code>--shard=2/2<\/code> run on <b>two<\/b> machines (two CI jobs), each with its own half of the tests, and each still uses several workers.",
 				"set": {
 					"worker": "alive",
 					"shard": "busy"
@@ -3094,8 +3936,8 @@ const FLOWS = [
 				"code": [
 					"readmeShard",
 					[
-						223,
-						224
+						403,
+						404
 					]
 				],
 				"mem": [
@@ -3119,8 +3961,8 @@ const FLOWS = [
 				"code": [
 					"readmeShard",
 					[
-						247,
-						253
+						427,
+						433
 					]
 				],
 				"mem": [
@@ -3128,9 +3970,31 @@ const FLOWS = [
 				]
 			},
 			{
+				"phase": "save",
+				"title": "See the workers in the HTML report",
+				"text": "Open a test in <code>npx playwright show-report<\/code>. <b>Annotations → worker<\/b> (from <code>showWorker<\/code>) shows the indexes, pid and start time. <b>Executed in Worker #N<\/b> is built in: it lists every test that worker ran, in order.",
+				"set": {
+					"shard": "used",
+					"report": "busy"
+				},
+				"status": {
+					"report": "Lecture 6: Scaling Lab"
+				},
+				"edges": [],
+				"code": [
+					"showWorker",
+					[
+						25
+					]
+				],
+				"mem": [
+					"reportView"
+				]
+			},
+			{
 				"phase": "done",
-				"title": "Faster without changing a test",
-				"text": "<b>The pattern:<\/b> independent tests + <code>fullyParallel<\/code> + workers on one machine, shards across machines. Try it: run the benchmark with 1, 2 and 4 workers, then turn <code>fullyParallel<\/code> off and see it get slow again.",
+				"title": "Pick the mode on purpose",
+				"text": "<b>The pattern:<\/b> independent tests run in <code>'parallel'<\/code>; tests that must keep their order use <code>'default'<\/code>; only a real chain uses <code>'serial'<\/code>. More speed: workers on one machine, shards across machines, then one merged report.",
 				"set": {
 					"spec": "done",
 					"worker": "finished",
@@ -3140,13 +4004,13 @@ const FLOWS = [
 				},
 				"edges": [],
 				"code": [
-					"config",
+					"modes",
 					[
-						34
+						30
 					]
 				],
 				"mem": [
-					"w4"
+					"modeRule"
 				]
 			}
 		]

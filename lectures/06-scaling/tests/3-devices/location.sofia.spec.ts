@@ -1,10 +1,13 @@
-// TESTING: Locale, time zone and geolocation set by the 'Sofia Mobile User' project.
+// TESTING: How the device page displays settings emulated by Playwright.
 //
-// `.sofia.spec.ts` -> runs only in that project (see playwright.config.ts). Nothing about
-// Sofia is written in this test: the project emulates it, the test only checks the result.
+// Run from the repo root: npm run test:scaling:location-sofia
+// Setup: The 'Mobile Regional Emulation' project selects *.sofia.spec.ts by filename, not by
+//   your location. Its Pixel 7 browser context uses bg-BG, Europe/Sofia and fixed sample coordinates.
+// Runs: The test opens /device and checks the locale and time zone. "Show my location" should
+//   display the coordinates supplied by Playwright, not your actual location.
 import { test, expect } from '@playwright/test';
 
-test('a Sofia mobile user sees a Bulgarian locale, time zone and location', async ({ page }) => {
+test('the device page displays the emulated locale, time zone and coordinates', async ({ page }) => {
 	await page.goto('/device');
 
 	await expect(page.locator('#language')).toHaveText('bg-BG');

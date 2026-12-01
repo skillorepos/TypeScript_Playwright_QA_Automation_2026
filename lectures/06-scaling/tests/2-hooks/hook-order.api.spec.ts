@@ -1,8 +1,10 @@
 // TESTING: Makes the hook execution order visible, including "beforeAll runs once PER WORKER".
 //
-// Run it and read the console output:
-//   npx playwright test -c lectures/06-scaling hook-order --workers=1   one beforeAll, one afterAll
-//   npx playwright test -c lectures/06-scaling hook-order --workers=3   one pair PER worker
+// Run from the repo root: npm run test:scaling:hook-order -- --workers=1
+// Setup: The api project selects this file by name. This demo uses only testInfo and an events
+//   array local to each worker. It opens no browser and sends no HTTP requests.
+// Runs: Three tests log and check the hook order. In a passing run, one worker logs one
+//   beforeAll/afterAll pair; try --workers=3 to see a pair for each worker.
 import { test, expect } from '@playwright/test';
 
 // Every worker process loads this file on its own, so each worker has its own `events` array.

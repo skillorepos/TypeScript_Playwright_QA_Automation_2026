@@ -1,7 +1,10 @@
 // TESTING: Hooks in practice: beforeEach seeds a user through the API, afterEach deletes it.
 //
-// Every test gets its own fresh user, and cleanup runs even when the test fails.
-// (Lecture 5 did the same with a fixture. Hooks are the simpler, file-local version.)
+// Run from the repo root: npm run test:scaling:user-profile
+// Setup: Each of the five desktop/mobile browser projects supplies a fresh page and request
+//   context per test. beforeEach creates a unique user through the API and opens their profile.
+// Runs: The tests check the profile heading, the seeded email, and what happens after deletion.
+//   afterEach deletes the seeded user (if still present), even if a test fails.
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 

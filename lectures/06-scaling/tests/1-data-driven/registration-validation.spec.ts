@@ -1,7 +1,10 @@
 // TESTING: Parameterized negative and positive cases for the registration form.
 //
-// Data-driven tests shine for validation rules: every boundary gets its own test and its own
-// line in the report, but the steps are written only once.
+// Run from the repo root: npm run test:scaling:registration-validation
+// Setup: Each of the five desktop/mobile browser projects gives each test a fresh page.
+//   beforeEach opens /register before the test fills in the form.
+// Runs: The loops create one test per email from test-data/emails.ts. Each submits the form
+//   and checks for either an error message or a success confirmation.
 import { test, expect } from '@playwright/test';
 import { invalidEmails, validEmails } from '../../test-data/emails';
 

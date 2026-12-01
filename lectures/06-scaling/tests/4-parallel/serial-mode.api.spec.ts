@@ -1,10 +1,15 @@
-// TESTING: Serial mode, for the rare case where tests in a group depend on each other.
+// PURPOSE: Demonstrate a dependent create -> read -> delete flow using serial mode.
 //
-// `mode: 'serial'` runs the group in ONE worker, in order. If a test fails, the remaining
-// tests in the group are skipped, and on retry the whole group starts again from the top.
+// Run from the repo root: npm run test:scaling:serial-mode
+// Setup: The api project gives each test a fresh request context, with no browser.
+//   The first test creates the user; the group shares only its userId in worker memory.
+// Checks: Create returns 201; reading that ID returns 200 with the expected ID/name;
+//   deletion returns 204, then reading the deleted user returns 404.
+// Observe: The tests must run in order in ONE worker, even with multiple workers available.
 //
-// Prefer independent tests (see 2-hooks/user-profile.spec.ts): they can run in parallel and
-// fail one at a time. Use serial mode only when one long flow really must be split into steps.
+// If a test fails, the rest of the group skips. If retries are enabled, the whole group reruns.
+//
+// Prefer independent tests with setup/cleanup hooks (see 2-hooks/user-profile.spec.ts).
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 
