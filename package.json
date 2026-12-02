@@ -21,7 +21,7 @@
     "test:scaling:hook-order": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/2-hooks/hook-order.api.spec.ts --headed",
     "test:scaling:user-profile": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/2-hooks/user-profile.spec.ts --headed",
     "test:scaling:device-info": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/3-devices/device-info.spec.ts --headed",
-    "test:scaling:location-sofia": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/3-devices/location.sofia.spec.ts --headed",
+    "test:scaling:location-regional": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/3-devices/location.regional.spec.ts --headed",
     "test:scaling:responsive-menu": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/3-devices/responsive-menu.spec.ts --headed",
     "test:scaling:benchmark": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/4-parallel/benchmark.api.spec.ts --headed",
     "test:scaling:describe-modes": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/4-parallel/describe-modes.api.spec.ts --headed",

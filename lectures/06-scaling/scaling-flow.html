@@ -696,11 +696,11 @@ const CODE = {
 			"const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;",
 			"",
 			"// The file name decides which projects run a spec (test discovery: testMatch / testIgnore).",
-			"//   *.api.spec.ts     -> 'api' project only. No browser is launched for them.",
-			"//   *.sofia.spec.ts   -> 'Mobile Regional Emulation' only, regardless of where you run the tests.",
-			"//   any other spec    -> every desktop and mobile browser project.",
+			"//   *.api.spec.ts       -> 'api' project only. No browser is launched for them.",
+			"//   *.regional.spec.ts  -> 'Mobile Regional Emulation' project only.",
+			"//   any other spec      -> every desktop and mobile browser project.",
 			"const API_SPECS = /\\.api\\.spec\\.ts$/;",
-			"const REGIONAL_SPECS = /\\.sofia\\.spec\\.ts$/;",
+			"const REGIONAL_SPECS = /\\.regional\\.spec\\.ts$/;",
 			"// Shared by the 5 browser projects below: \"run every spec EXCEPT the API and regional emulation specs\".",
 			"// `...browserSpecs` copies this setting into each project, so it is written only once.",
 			"const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS] };",
@@ -759,8 +759,9 @@ const CODE = {
 			"    { name: 'Mobile Chrome', use: { ...devices['Pixel 7'] }, ...browserSpecs },",
 			"    { name: 'Mobile Safari', use: { ...devices['iPhone 14'] }, ...browserSpecs },",
 			"",
-			"    // A Pixel 7 with sample regional settings. Playwright gives the browser context",
-			"    // this locale, time zone and geolocation instead of using the runner's settings or location.",
+			"    // A Pixel 7 with sample regional settings (Bulgarian locale, Sofia time zone and",
+			"    // coordinates). Playwright gives the browser context these values instead of the",
+			"    // machine's real settings or location, so the tests pass wherever they run.",
 			"    {",
 			"      name: 'Mobile Regional Emulation',",
 			"      testMatch: REGIONAL_SPECS,",
@@ -1091,15 +1092,15 @@ const CODE = {
 			"});"
 		]
 	},
-	"sofia": {
-		"file": "tests/3-devices/location.sofia.spec.ts",
+	"regional": {
+		"file": "tests/3-devices/location.regional.spec.ts",
 		"start": 1,
 		"lines": [
 			"// TESTING: How the device page displays settings emulated by Playwright.",
 			"//",
-			"// Run from the repo root: npm run test:scaling:location-sofia",
-			"// Setup: The 'Mobile Regional Emulation' project selects *.sofia.spec.ts by filename, not by",
-			"//   your location. Its Pixel 7 browser context uses bg-BG, Europe/Sofia and fixed sample coordinates.",
+			"// Run from the repo root: npm run test:scaling:location-regional",
+			"// Setup: The 'Mobile Regional Emulation' project selects *.regional.spec.ts by filename. Its Pixel 7",
+			"//   browser context uses bg-BG, Europe/Sofia and fixed sample coordinates from the config.",
 			"// Runs: The test opens /device and checks the locale and time zone. \"Show my location\" should",
 			"//   display the coordinates supplied by Playwright, not your actual location.",
 			"import { test, expect } from '@playwright/test';",
@@ -1731,7 +1732,7 @@ const SCOPES = {
 			],
 			[
 				"Mobile Regional Emulation",
-				"*.sofia.spec.ts only"
+				"*.regional.spec.ts only"
 			]
 		]
 	},
@@ -1746,7 +1747,7 @@ const SCOPES = {
 				"api"
 			],
 			[
-				"location.sofia.spec.ts",
+				"location.regional.spec.ts",
 				"Mobile Regional Emulation"
 			],
 			[
@@ -1851,7 +1852,7 @@ const SCOPES = {
 			]
 		]
 	},
-	"sofia": {
+	"regional": {
 		"kind": "config",
 		"title": "Mobile Regional Emulation",
 		"note": "Pixel 7 + sample regional settings",
@@ -3174,7 +3175,7 @@ const FLOWS = [
 						72,
 						75,
 						76,
-						81
+						82
 					]
 				],
 				"mem": [
@@ -3184,7 +3185,7 @@ const FLOWS = [
 			{
 				"phase": "collect",
 				"title": "The file name decides the projects",
-				"text": "Two regular expressions sort the specs by filename. <code>*.api.spec.ts<\/code> goes to <code>api<\/code>, and <code>*.sofia.spec.ts<\/code> goes to <b>Mobile Regional Emulation<\/b> no matter where you run it. The five standard browser projects ignore both patterns.",
+				"text": "Two regular expressions sort the specs by filename. <code>*.api.spec.ts<\/code> goes to <code>api<\/code>, and <code>*.regional.spec.ts<\/code> goes to <b>Mobile Regional Emulation<\/b>. The five standard browser projects ignore both patterns.",
 				"set": {
 					"project": "used"
 				},
@@ -3367,20 +3368,20 @@ const FLOWS = [
 				"code": [
 					"config",
 					[
-						85,
 						86,
 						87,
-						88
+						88,
+						89
 					]
 				],
 				"mem": [
-					"sofia"
+					"regional"
 				]
 			},
 			{
 				"phase": "assert",
 				"title": "The page displays the configured values",
-				"text": "<code>location.sofia.spec.ts<\/code> checks the locale and time zone shown on <code>/device<\/code>. The project grants geolocation permission, so <b>Show my location<\/b> displays Playwright's fixed coordinates without a prompt. It does not read your real location.",
+				"text": "<code>location.regional.spec.ts<\/code> checks the locale and time zone shown on <code>/device<\/code>. The project grants geolocation permission, so <b>Show my location<\/b> displays Playwright's fixed coordinates without a prompt. It does not read your real location.",
 				"set": {
 					"project": "alive",
 					"browser": "busy",
@@ -3398,7 +3399,7 @@ const FLOWS = [
 					]
 				],
 				"code": [
-					"sofia",
+					"regional",
 					[
 						13,
 						14,
@@ -3406,7 +3407,7 @@ const FLOWS = [
 					]
 				],
 				"mem": [
-					"sofia"
+					"regional"
 				]
 			},
 			{

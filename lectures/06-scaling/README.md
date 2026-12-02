@@ -109,7 +109,7 @@ the local app.
     ├── 3-devices/
     │   ├── responsive-menu.spec.ts          desktop vs mobile layout, isMobile + tap()
     │   ├── device-info.spec.ts              viewport + touch come from the project
-    │   └── location.sofia.spec.ts           locale, time zone, geolocation, permissions
+    │   └── location.regional.spec.ts        locale, time zone, geolocation, permissions
     └── 4-parallel/
         ├── show-worker.ts                   helper: tags a test with its worker in the HTML report
         ├── benchmark.api.spec.ts            8 slow tests: --workers=1 vs --workers=4
@@ -125,7 +125,7 @@ The config uses the **file name** for test discovery (`testMatch` / `testIgnore`
 | File name | Projects | Why |
 | --------- | -------- | --- |
 | `*.api.spec.ts` | `api` | `request` needs no browser. Running it 5 times would only waste time. |
-| `*.sofia.spec.ts` | `Mobile Regional Emulation` | The suffix selects the project by filename, not by your location. |
+| `*.regional.spec.ts` | `Mobile Regional Emulation` | It checks emulated settings that only that project has. |
 | any other `*.spec.ts` | Desktop Chrome, Firefox, Safari, Mobile Chrome, Mobile Safari | UI must work everywhere. |
 
 ## Part 1: Data-driven testing
@@ -212,7 +212,7 @@ BASE_URL=http://localhost:3002 npx playwright test -c lectures/06-scaling --proj
   to check the desktop links on desktop and the **Menu** button (with `tap()`) on phones.
 - [device-info.spec.ts](tests/3-devices/device-info.spec.ts) reads the expected values from the
   project (`page.viewportSize()`, `hasTouch`), so one test passes on every device.
-- [location.sofia.spec.ts](tests/3-devices/location.sofia.spec.ts) checks that the page displays the
+- [location.regional.spec.ts](tests/3-devices/location.regional.spec.ts) checks that the page displays the
   configured locale, time zone and coordinates. Sofia provides sample values; the browser reports
   the coordinates set by Playwright no matter where you run the test.
 
@@ -444,7 +444,7 @@ jobs:
 | Hooks in practice: API setup and teardown | `user-profile.spec.ts` |
 | `playwright.config.ts` blueprint | `playwright.config.ts` |
 | Cross-browser and device testing | `projects` in the config, `responsive-menu.spec.ts` |
-| How device emulation works | `device-info.spec.ts`, `location.sofia.spec.ts` |
+| How device emulation works | `device-info.spec.ts`, `location.regional.spec.ts` |
 | Parallel execution and isolation | `fullyParallel` / `workers` in the config, `benchmark.api.spec.ts`, `worker-memory.api.spec.ts` |
 | Serial mode | `describe-modes.api.spec.ts`, `serial-mode.api.spec.ts` |
 | Sharding | the "Sharding" section above |

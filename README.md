@@ -142,7 +142,7 @@ To see how the tests run step by step, open the animated walkthrough
 [Lecture 6](lectures/06-scaling/README.md) scales a suite with data-driven tests (typed arrays,
 shared datasets and JSON files), lifecycle hooks (`beforeAll`, `beforeEach`, `afterEach`,
 `afterAll`), a central `playwright.config.ts`, desktop and mobile projects (Chrome, Firefox,
-Safari, Pixel 7, iPhone 14, plus a Sofia locale/geolocation profile), parallel workers, serial
+Safari, Pixel 7, iPhone 14, plus a mobile profile with emulated locale, time zone and geolocation), parallel workers, serial
 mode and sharding. A small local [server](lectures/06-scaling/server/server.mjs) is started
 automatically through `webServer`. Run it with:
 

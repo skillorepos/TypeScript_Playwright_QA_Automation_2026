@@ -1,8 +1,8 @@
 // TESTING: How the device page displays settings emulated by Playwright.
 //
-// Run from the repo root: npm run test:scaling:location-sofia
-// Setup: The 'Mobile Regional Emulation' project selects *.sofia.spec.ts by filename, not by
-//   your location. Its Pixel 7 browser context uses bg-BG, Europe/Sofia and fixed sample coordinates.
+// Run from the repo root: npm run test:scaling:location-regional
+// Setup: The 'Mobile Regional Emulation' project selects *.regional.spec.ts by filename. Its Pixel 7
+//   browser context uses bg-BG, Europe/Sofia and fixed sample coordinates from the config.
 // Runs: The test opens /device and checks the locale and time zone. "Show my location" should
 //   display the coordinates supplied by Playwright, not your actual location.
 import { test, expect } from '@playwright/test';

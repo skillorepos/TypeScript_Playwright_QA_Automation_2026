@@ -12,11 +12,11 @@ const PORT = 3002;
 const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 
 // The file name decides which projects run a spec (test discovery: testMatch / testIgnore).
-//   *.api.spec.ts     -> 'api' project only. No browser is launched for them.
-//   *.sofia.spec.ts   -> 'Mobile Regional Emulation' only, regardless of where you run the tests.
-//   any other spec    -> every desktop and mobile browser project.
+//   *.api.spec.ts       -> 'api' project only. No browser is launched for them.
+//   *.regional.spec.ts  -> 'Mobile Regional Emulation' project only.
+//   any other spec      -> every desktop and mobile browser project.
 const API_SPECS = /\.api\.spec\.ts$/;
-const REGIONAL_SPECS = /\.sofia\.spec\.ts$/;
+const REGIONAL_SPECS = /\.regional\.spec\.ts$/;
 // Shared by the 5 browser projects below: "run every spec EXCEPT the API and regional emulation specs".
 // `...browserSpecs` copies this setting into each project, so it is written only once.
 const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS] };
@@ -75,8 +75,9 @@ export default defineConfig({
 		{ name: 'Mobile Chrome', use: { ...devices['Pixel 7'] }, ...browserSpecs },
 		{ name: 'Mobile Safari', use: { ...devices['iPhone 14'] }, ...browserSpecs },
 
-		// A Pixel 7 with sample regional settings. Playwright gives the browser context
-		// this locale, time zone and geolocation instead of using the runner's settings or location.
+		// A Pixel 7 with sample regional settings (Bulgarian locale, Sofia time zone and
+		// coordinates). Playwright gives the browser context these values instead of the
+		// machine's real settings or location, so the tests pass wherever they run.
 		{
 			name: 'Mobile Regional Emulation',
 			testMatch: REGIONAL_SPECS,
