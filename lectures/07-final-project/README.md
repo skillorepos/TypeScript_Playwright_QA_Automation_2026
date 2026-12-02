@@ -62,6 +62,9 @@ You can register as many new customers as you need, through the UI or the API.
 | `/orders/:id` | logged in      | Order details and confirmation. A `placed` order can be cancelled.                              |
 | `/admin`      | admin          | Add books, change stock, delete books. Customers see "Access denied".                            |
 
+The catalog enables its search, genre and sort controls after loading the genres and restoring
+the filters from the URL.
+
 The header on every page shows the cart badge (number of items), the logged-in user's name
 and a "Log out" button.
 
@@ -85,7 +88,8 @@ and a "Log out" button.
 
 ### API reference
 
-All bodies are JSON. Errors always look like `{ "error": "message" }`.
+Send JSON objects as request bodies where required. Malformed JSON or a non-object body
+returns `400` on endpoints that read a body. Errors look like `{ "error": "message" }`.
 Protected endpoints need the header `Authorization: Bearer <token>`. You get the token from
 `POST /api/auth/login`.
 
@@ -113,6 +117,10 @@ Protected endpoints need the header `Authorization: Bearer <token>`. You get the
 | `POST`   | `/api/orders/:id/cancel`     | user     | 200 `Order`                | 404, 409         |
 
 `sort` values: `title` (default), `price-asc`, `price-desc`, `rating`.
+
+Registration returns the new user without a `Location` header. There is no `/api/users/:id`
+endpoint; log in as the new user and call `/api/auth/me` to fetch that profile.
+For orders, `shipping` must be a JSON object containing the address fields.
 
 <details>
 <summary>Example bodies</summary>
@@ -226,7 +234,7 @@ titles. You do not need to cover every case.
 - **F5** Customers and guests cannot manage books, in the UI or through the API.
 
 ### G. API contract (good candidates for the API tests)
-- **G1** Successful calls return the documented status code and response shape. Created resources can be fetched afterwards.
+- **G1** Successful calls return the documented status code and response shape. When a resource has a documented retrieval endpoint (for example, books or orders), it can be fetched after creation.
 - **G2** Protected endpoints return 401 without a token and 403 for the wrong role.
 - **G3** Invalid input returns 400 with a helpful error message. Conflicts return 409.
 - **G4** Unknown resources return 404.
@@ -243,7 +251,10 @@ titles. You do not need to cover every case.
   and login in every test that is not about registration or login?
 - **The same steps and selectors appear in many tests.** Where should they live, so that
   one UI change does not mean editing ten tests?
-- **Cleanup.** Data you create should not leak into other tests.
+- **Cleanup.** Delete test books, remove leftover cart items on any reused account, and cancel
+  placed test orders before deleting their books if stock needs to be restored. There is no
+  API to delete accounts or orders. Use a unique customer per test, and leave those records
+  to the server reset.
 - **Prices are money.** Check them exactly, and know where your expected values come from.
 - **Dialogs.** "Cancel order" and "Delete" ask for confirmation with a native `confirm()`.
 

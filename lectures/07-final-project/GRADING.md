@@ -59,7 +59,7 @@ or we add 100 more tests, how many files do I have to touch?"*
 | -- | --------- | ------ | -------------------- |
 | C1 | Page Object Model | 8 | Pages (or page components such as the header) are classes with locators and business-level actions (`addToCart(title)`, `placeOrder(address)`). Tests contain **no raw selectors**. Page objects contain **no assertions about business results**; the tests own those. |
 | C2 | API client layer | 6 | API calls go through typed clients or services (`AuthApi`, `BooksApi`, `CartApi`...) with typed request and response models. API tests and UI tests (for setup) both use them. No copy-pasted `request.post('/api/...')` across tests. |
-| C3 | Custom fixtures | 7 | `test.extend` provides ready objects (page objects, API clients, a logged-in customer, an admin, a fresh book...). Fixtures that create data **also clean it up** after the test. Tests read like business stories. |
+| C3 | Custom fixtures | 7 | `test.extend` provides ready objects (page objects, API clients, a logged-in customer, an admin, a fresh book...). Fixtures clean up shared state using the available APIs and isolate records they cannot delete (see [Cleanup](./README.md#5-things-you-will-run-into-on-purpose)). Tests read like business stories. |
 | C4 | Test data management | 6 | Unique data per test (factories or builders with `randomUUID()`, not shared hardcoded values). At least **one data-driven test** (an array or JSON of cases, e.g. registration validation or shipping boundaries). Tests do not rely on seeded data that other tests can change (stock, counts). |
 | C5 | Fast, reliable setup | 5 | State that is not under test is prepared **through the API**, not by clicking (e.g. seed the cart through the API, then test checkout in the UI). Login is reused through `storageState` and a setup project, or through an API-login fixture. |
 | C6 | Configuration and environment | 3 | No hardcoded URLs, ports or credentials in tests. `BASE_URL` (or similar) can point the suite at another server. Constants and test users live in one place. |
@@ -127,7 +127,7 @@ Then the teacher reads the code for categories C and D.
 - [ ] UI tests run on Chrome **and** Firefox. API tests run once.
 - [ ] `--workers=4 --repeat-each=3` passes, so my tests do not depend on each other.
 - [ ] `--shard=1/2` and `--shard=2/2` both pass.
-- [ ] Every test creates its own data and cleans it up. I do not rely on counts or stock of seeded books.
+- [ ] Tests isolate their data and clean up shared state where the API allows it. I do not rely on counts or stock of seeded books.
 - [ ] My tests contain no raw selectors. They use page objects and fixtures.
 - [ ] API calls go through typed API clients.
 - [ ] At least one data-driven test.

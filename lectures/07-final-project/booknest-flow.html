@@ -619,7 +619,7 @@ const CODE = {
 	},
 	"srvAuthHelpers": {
 		"file": "app/server.mjs",
-		"start": 105,
+		"start": 112,
 		"lines": [
 			"// Who is calling? Reads \"Authorization: Bearer <token>\" and looks the token up.",
 			"// No token, or a token from a logged-out session -> 401.",
@@ -640,7 +640,7 @@ const CODE = {
 	},
 	"srvPrice": {
 		"file": "app/server.mjs",
-		"start": 160,
+		"start": 167,
 		"lines": [
 			"// The single source of truth for prices: the cart page, the checkout page and orders all use it.",
 			"// Order of the rules: subtotal -> minus discount -> shipping is decided on what is LEFT.",
@@ -695,7 +695,7 @@ const CODE = {
 	},
 	"srvAuth": {
 		"file": "app/server.mjs",
-		"start": 235,
+		"start": 242,
 		"lines": [
 			"  ['POST', '/api/auth/login', async ({ req }) => {",
 			"    const { email, password } = await readJson(req);",
@@ -719,7 +719,7 @@ const CODE = {
 	},
 	"srvCart": {
 		"file": "app/server.mjs",
-		"start": 314,
+		"start": 321,
 		"lines": [
 			"  // ----- Cart (one per user) -----",
 			"  ['GET', '/api/cart', ({ req, query }) => {",
@@ -746,7 +746,7 @@ const CODE = {
 	},
 	"srvOrders": {
 		"file": "app/server.mjs",
-		"start": 356,
+		"start": 363,
 		"lines": [
 			"  // ----- Orders -----",
 			"  ['POST', '/api/orders', async ({ req }) => {",
@@ -754,6 +754,7 @@ const CODE = {
 			"    const { shipping = {}, promoCode } = await readJson(req);",
 			"    const items = carts.get(user.id) ?? [];",
 			"    if (items.length === 0) throw new HttpError(400, 'Your cart is empty');",
+			"    if (!isJsonObject(shipping)) throw new HttpError(400, 'Shipping details must be a JSON object');",
 			"",
 			"    const errors = [];",
 			"    if (typeof shipping.fullName !== 'string' || !shipping.fullName.trim()) errors.push('Full name is required');",
@@ -814,7 +815,7 @@ const CODE = {
 	},
 	"srvMain": {
 		"file": "app/server.mjs",
-		"start": 457,
+		"start": 465,
 		"lines": [
 			"// 6. SERVER: try an API route first, then a static file, otherwise answer 404.",
 			"// ---------------------------------------------------------------------------------------",
@@ -1754,10 +1755,10 @@ const FLOWS = [
 				"code": [
 					"srvAuth",
 					[
-						235,
 						242,
-						243,
-						244
+						249,
+						250,
+						251
 					]
 				],
 				"mem": [
@@ -1833,9 +1834,9 @@ const FLOWS = [
 				"code": [
 					"srvAuthHelpers",
 					[
-						107,
-						108,
-						109
+						114,
+						115,
+						116
 					]
 				],
 				"mem": [
@@ -1867,11 +1868,11 @@ const FLOWS = [
 				"code": [
 					"srvAuth",
 					[
-						241
+						248
 					]
 				],
 				"err": [
-					241
+					248
 				],
 				"mem": [
 					"wrongPw"
@@ -1905,13 +1906,13 @@ const FLOWS = [
 				"code": [
 					"srvAuthHelpers",
 					[
-						110,
-						117
+						117,
+						124
 					]
 				],
 				"err": [
-					110,
-					117
+					117,
+					124
 				],
 				"mem": [
 					"noToken"
@@ -2016,8 +2017,8 @@ const FLOWS = [
 				"code": [
 					"srvAuthHelpers",
 					[
-						107,
-						115
+						114,
+						122
 					]
 				],
 				"mem": [
@@ -2097,8 +2098,8 @@ const FLOWS = [
 				"code": [
 					"srvCart",
 					[
-						320,
-						316
+						327,
+						323
 					]
 				],
 				"mem": [
@@ -2122,8 +2123,8 @@ const FLOWS = [
 				"code": [
 					"srvCart",
 					[
-						323,
-						328
+						330,
+						335
 					]
 				],
 				"mem": [
@@ -2150,9 +2151,9 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						197,
-						198,
-						199
+						204,
+						205,
+						206
 					]
 				],
 				"mem": [
@@ -2182,11 +2183,11 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						198
+						205
 					]
 				],
 				"err": [
-					198
+					205
 				],
 				"mem": [
 					"stockRules"
@@ -2224,10 +2225,10 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						162,
-						163,
-						166,
-						172
+						169,
+						170,
+						173,
+						179
 					]
 				],
 				"mem": [
@@ -2277,10 +2278,10 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						161,
-						164,
-						165,
-						166
+						168,
+						171,
+						172,
+						173
 					]
 				],
 				"mem": [
@@ -2306,9 +2307,9 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						160,
-						177,
-						185
+						167,
+						184,
+						192
 					]
 				],
 				"mem": [
@@ -2397,10 +2398,11 @@ const FLOWS = [
 				"code": [
 					"srvOrders",
 					[
-						361,
 						368,
-						370,
-						371
+						369,
+						376,
+						378,
+						379
 					]
 				],
 				"mem": [
@@ -2438,12 +2440,12 @@ const FLOWS = [
 				"code": [
 					"srvOrders",
 					[
-						373,
-						374
+						381,
+						382
 					]
 				],
 				"err": [
-					374
+					382
 				],
 				"mem": [
 					"race"
@@ -2481,12 +2483,12 @@ const FLOWS = [
 				"code": [
 					"srvOrders",
 					[
-						378,
-						384,
-						387,
+						386,
+						392,
 						395,
-						398,
-						399
+						403,
+						406,
+						407
 					]
 				],
 				"mem": [
@@ -2559,13 +2561,13 @@ const FLOWS = [
 				"code": [
 					"srvPrice",
 					[
-						202,
-						205,
-						206
+						209,
+						212,
+						213
 					]
 				],
 				"err": [
-					206
+					213
 				],
 				"mem": [
 					"otherUser"
@@ -2607,10 +2609,10 @@ const FLOWS = [
 				"code": [
 					"srvOrders",
 					[
-						409,
-						411,
-						412,
-						415
+						417,
+						419,
+						420,
+						423
 					]
 				],
 				"mem": [
@@ -2630,9 +2632,9 @@ const FLOWS = [
 				"code": [
 					"srvMain",
 					[
-						457,
-						462,
-						470
+						465,
+						470,
+						478
 					]
 				],
 				"mem": [
@@ -2658,8 +2660,8 @@ const FLOWS = [
 				"code": [
 					"srvOrders",
 					[
-						357,
-						399
+						364,
+						407
 					]
 				],
 				"mem": [

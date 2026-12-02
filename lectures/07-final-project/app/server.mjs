@@ -84,17 +84,24 @@ function send(res, status, body, headers = {}) {
 	res.writeHead(status, { 'Content-Type': 'application/json', ...headers }).end(JSON.stringify(body));
 }
 
-// Reads the request body (it arrives in chunks) and parses it as JSON.
+function isJsonObject(value) {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Reads the request body (it arrives in chunks) and validates it as a JSON object.
 async function readJson(req) {
 	const chunks = [];
 	for await (const chunk of req) chunks.push(chunk);
 	const text = Buffer.concat(chunks).toString('utf8');
 	if (!text) return {};
+	let body;
 	try {
-		return JSON.parse(text);
+		body = JSON.parse(text);
 	} catch {
 		throw new HttpError(400, 'Body must be valid JSON');
 	}
+	if (!isJsonObject(body)) throw new HttpError(400, 'Body must be a JSON object');
+	return body;
 }
 
 const money = (cents) => Math.round(cents) / 100; // 1499 -> 14.99
@@ -229,7 +236,7 @@ const routes = [
 		}
 		const user = { id: nextUserId++, name: name.trim(), email: email.trim().toLowerCase(), password, role: 'customer' };
 		users.push(user);
-		return [201, publicUser(user), { Location: `/api/users/${user.id}` }];
+		return [201, publicUser(user)];
 	}],
 
 	['POST', '/api/auth/login', async ({ req }) => {
@@ -359,6 +366,7 @@ const routes = [
 		const { shipping = {}, promoCode } = await readJson(req);
 		const items = carts.get(user.id) ?? [];
 		if (items.length === 0) throw new HttpError(400, 'Your cart is empty');
+		if (!isJsonObject(shipping)) throw new HttpError(400, 'Shipping details must be a JSON object');
 
 		const errors = [];
 		if (typeof shipping.fullName !== 'string' || !shipping.fullName.trim()) errors.push('Full name is required');
