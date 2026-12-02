@@ -55,7 +55,7 @@ Data lives in memory, so restarting the server resets it.
 From the repository root:
 
 ```bash
-npm run test:scaling                                                     # everything (149 tests)
+npm run test:scaling                                                     # everything (153 tests)
 npx playwright test -c lectures/06-scaling --project=api                 # API specs only, no browser
 npx playwright test -c lectures/06-scaling --project="Desktop Safari"    # one engine
 npx playwright test -c lectures/06-scaling --project="Mobile Chrome" --project="Mobile Safari"
@@ -63,10 +63,10 @@ npx playwright test -c lectures/06-scaling tests/1-data-driven           # one f
 npx playwright test -c lectures/06-scaling --list                        # list tests without running them
 ```
 
-Every spec also has its own script, `npm run test:scaling:<name>` (see `package.json`). These
-individual scripts run headed by default, so UI tests open a visible browser. API-only specs do
-not launch a browser, so `--headed` has no visible effect on them. Extra Playwright options go
-after `--`:
+Each spec also has a script, `npm run test:scaling:<name>`, either on its own or grouped with
+related examples (see `package.json`). These scripts run headed by default, so UI tests open a
+visible browser. API-only specs do not launch a browser, so `--headed` has no visible effect on
+them. Extra Playwright options go after `--`:
 
 ```bash
 npm run test:scaling:login-roles                                         # one UI spec, headed, five browser projects
@@ -89,7 +89,7 @@ the local app.
 ```text
 06-scaling/
 ├── scaling-flow.html               animated walkthrough, 5 flows (open in a browser)
-├── playwright.config.ts            timeouts, retries, baseURL, webServer, fullyParallel, 7 projects
+├── playwright.config.ts            timeouts, retries, baseURL, webServer, fullyParallel, 8 projects
 ├── server/
 │   ├── server.mjs                  the local app + API (~200 lines, no dependencies)
 │   └── public/                     index, login, register, profile, device pages + header.js
@@ -110,20 +110,25 @@ the local app.
     │   ├── responsive-menu.spec.ts          desktop vs mobile layout, isMobile + tap()
     │   ├── device-info.spec.ts              viewport + touch come from the project
     │   └── location.regional.spec.ts        locale, time zone, geolocation, permissions
-    └── 4-parallel/
-        ├── show-worker.ts                   helper: tags a test with its worker in the HTML report
-        ├── benchmark.api.spec.ts            8 slow tests: --workers=1 vs --workers=4
-        ├── worker-memory.api.spec.ts        what a worker keeps: module variables, worker fixtures
-        ├── describe-modes.api.spec.ts       'parallel' vs 'default' vs 'serial', side by side
-        └── serial-mode.api.spec.ts          a real serial chain: create, read, delete one user
+    ├── 4-parallel/
+    │   ├── show-worker.ts                   helper: tags a test with its worker in the HTML report
+    │   ├── benchmark.api.spec.ts            8 slow tests: --workers=1 vs --workers=4
+    │   ├── worker-memory.api.spec.ts        what a worker keeps: module variables, worker fixtures
+    │   ├── describe-modes.api.spec.ts       'parallel' vs 'default' vs 'serial', side by side
+    │   └── serial-mode.api.spec.ts          a real serial chain: create, read, delete one user
+    └── 5-network/
+        ├── network.spec.ts                 slow and interrupted browser requests
+        ├── har-recording.spec.ts           capture a request in a HAR file
+        └── modify-response.spec.ts         intercept a request and edit its JSON response
 ```
 
 ### Which project runs which spec?
 
-The config uses the **file name** for test discovery (`testMatch` / `testIgnore`):
+The config uses the **file path** for test discovery (`testMatch` / `testIgnore`):
 
-| File name | Projects | Why |
+| Path or file name | Projects | Why |
 | --------- | -------- | --- |
+| `tests/5-network/**/*.spec.ts` | `Google Chrome` | Network examples run only in installed desktop Google Chrome. |
 | `*.api.spec.ts` | `api` | `request` needs no browser. Running it 5 times would only waste time. |
 | `*.regional.spec.ts` | `Mobile Regional Emulation` | It checks emulated settings that only that project has. |
 | any other `*.spec.ts` | Desktop Chrome, Firefox, Safari, Mobile Chrome, Mobile Safari | UI must work everywhere. |
@@ -207,6 +212,7 @@ BASE_URL=http://localhost:3002 npx playwright test -c lectures/06-scaling --proj
 | Mobile Chrome (`Pixel 7`) | Chromium | phone viewport, `isMobile`, `hasTouch`, mobile user agent |
 | Mobile Safari (`iPhone 14`) | WebKit | the same, for iOS |
 | Mobile Regional Emulation | Chromium | Pixel 7 + `locale`, `timezoneId`, `geolocation`, `permissions` |
+| Google Chrome | Installed Google Chrome (`channel: 'chrome'`) | desktop viewport, network examples only |
 
 - [responsive-menu.spec.ts](tests/3-devices/responsive-menu.spec.ts) uses `test.skip(isMobile)`
   to check the desktop links on desktop and the **Menu** button (with `tap()`) on phones.
@@ -432,6 +438,28 @@ jobs:
   # A "merge" job downloads every blob-report-* artifact, then runs:
   #   npx playwright merge-reports --reporter=html ./all-blob-reports
 ```
+
+## Additional examples: Browser network testing
+
+These examples run only in installed desktop Google Chrome, not bundled Chromium or mobile
+emulation. If Chrome is missing, install it with `npx playwright install chrome`.
+
+```bash
+npm run test:scaling:network
+npm run test:scaling:network -- --project="Google Chrome" --grep "HAR recording" --debug
+```
+
+Each `describe` has a command in the source to open just that group in Playwright Inspector.
+
+- **Slow network:** [network.spec.ts](tests/5-network/network.spec.ts) holds the profile API
+  response until the test observes the loading state. It simulates latency without a fixed sleep.
+- **HAR recording:** [har-recording.spec.ts](tests/5-network/har-recording.spec.ts) records only the
+  demo health request. Open the `health.har` attachment in the HTML report (`npx playwright show-report`)
+  or find the file under `test-results/`.
+- **Intercept and modify traffic:** [modify-response.spec.ts](tests/5-network/modify-response.spec.ts)
+  uses `page.route()` to intercept the health request, fetch the real response, and add a JSON field.
+- **Network error:** [network.spec.ts](tests/5-network/network.spec.ts) aborts one profile request,
+  observes `requestfailed`, and verifies that reloading the page can recover.
 
 ## Slides to code
 

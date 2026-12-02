@@ -27,6 +27,7 @@
     "test:scaling:describe-modes": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/4-parallel/describe-modes.api.spec.ts --headed",
     "test:scaling:serial-mode": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/4-parallel/serial-mode.api.spec.ts --headed",
     "test:scaling:worker-memory": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/4-parallel/worker-memory.api.spec.ts --headed",
+    "test:scaling:network": "playwright test -c lectures/06-scaling lectures/06-scaling/tests/5-network --headed",
     "start:final": "node lectures/07-final-project/app/server.mjs",
     "test:final": "playwright test -c lectures/07-final-project"
   }

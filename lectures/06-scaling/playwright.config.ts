@@ -11,15 +11,15 @@ const PORT = 3002;
 //   BASE_URL=https://staging.example.com npx playwright test -c lectures/06-scaling
 const BASE_URL = process.env.BASE_URL ?? `http://localhost:${PORT}`;
 
-// The file name decides which projects run a spec (test discovery: testMatch / testIgnore).
-//   *.api.spec.ts       -> 'api' project only. No browser is launched for them.
-//   *.regional.spec.ts  -> 'Mobile Regional Emulation' project only.
-//   any other spec      -> every desktop and mobile browser project.
+// The file path decides which projects run a spec (test discovery: testMatch / testIgnore).
+//   tests/5-network/**  -> 'Google Chrome' project only.
+//   *.api.spec.ts       -> 'api' only; *.regional.spec.ts -> 'Mobile Regional Emulation' only.
+//   any other spec      -> all five cross-browser projects.
 const API_SPECS = /\.api\.spec\.ts$/;
 const REGIONAL_SPECS = /\.regional\.spec\.ts$/;
-// Shared by the 5 browser projects below: "run every spec EXCEPT the API and regional emulation specs".
-// `...browserSpecs` copies this setting into each project, so it is written only once.
-const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS] };
+const NETWORK_SPECS = /[\\/]5-network[\\/].*\.spec\.ts$/;
+// The five cross-browser projects share these exclusions.
+const browserSpecs = { testIgnore: [API_SPECS, REGIONAL_SPECS, NETWORK_SPECS] };
 
 export default defineConfig({
 	testDir: './tests',
@@ -64,7 +64,7 @@ export default defineConfig({
 	// hasTouch, browser engine); the `...` spread copies them into `use`.
 	projects: [
 		// API-only specs: `request` needs no browser, so they run once, not once per device.
-		{ name: 'api', testMatch: API_SPECS },
+		{ name: 'api', testMatch: API_SPECS, testIgnore: NETWORK_SPECS },
 
 		// Desktop browser engines
 		{ name: 'Desktop Chrome', use: { ...devices['Desktop Chrome'] }, ...browserSpecs },
@@ -81,6 +81,7 @@ export default defineConfig({
 		{
 			name: 'Mobile Regional Emulation',
 			testMatch: REGIONAL_SPECS,
+			testIgnore: NETWORK_SPECS,
 			use: {
 				...devices['Pixel 7'],
 				locale: 'bg-BG',
@@ -88,6 +89,13 @@ export default defineConfig({
 				geolocation: { latitude: 42.6977, longitude: 23.3219 },
 				permissions: ['geolocation'],
 			},
+		},
+
+		// Network examples use installed Google Chrome, not Playwright's bundled Chromium.
+		{
+			name: 'Google Chrome',
+			testMatch: NETWORK_SPECS,
+			use: { ...devices['Desktop Chrome'], channel: 'chrome' },
 		},
 	],
 });
